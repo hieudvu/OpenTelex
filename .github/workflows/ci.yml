@@ -4,9 +4,9 @@ name: macOS CI
 on:
   push:
     branches: [master]
-    paths: ['macos/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
+    paths: ['macos/**', 'engine/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['macos/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
+    paths: ['macos/**', 'engine/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -32,6 +32,15 @@ jobs:
 
       - name: Install XcodeGen
         run: brew install xcodegen
+
+      - name: Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Engine tests
+        run: cd engine && cargo test --release
+
+      - name: Engine vs legacy engine (differential)
+        run: engine/tests/differential.sh
 
       - name: Shell syntax
         run: for f in scripts/*.sh scripts/lib/*.sh; do bash -n "$f"; done

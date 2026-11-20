@@ -7,13 +7,14 @@
 #   make icons              rebuild assets/app-icon/build (needs Xcode 26+, Chrome/Edge, Pillow)
 #   make appcast VERSION=x  Sparkle appcast for build/dist/OpenTelex-x.dmg
 #   make release VERSION=x  build + appcast + tag + GitHub release from this Mac
+#   make test               engine tests + differential test against the legacy C++ engine
 #   make clean
 
 SHELL := /bin/bash
 DEV_DERIVED := build/dev
 DEV_APP := $(DEV_DERIVED)/Build/Products/Debug/OpenTelex.app
 
-.PHONY: b dev run project icons appcast release clean
+.PHONY: b dev run project icons appcast release test clean
 
 project:
 	cd macos && xcodegen generate --spec project.yml --quiet
@@ -44,6 +45,10 @@ appcast:
 release:
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=3.0.1"; exit 1; }
 	scripts/release.sh "$(VERSION)"
+
+test:
+	cd engine && cargo test --release
+	engine/tests/differential.sh
 
 clean:
 	rm -rf build macos/OpenTelex.xcodeproj

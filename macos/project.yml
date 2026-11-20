@@ -31,12 +31,17 @@ targets:
       - path: ../legacy-engine
         excludes:
           - platforms/win32.h
+          - Engine.cpp # replaced by OpenTelex/EngineBridge.cpp + the Rust engine
       - path: ../assets/app-icon/build/Assets.car
         buildPhase: resources
       - path: ../assets/app-icon/build/OpenTelexLegacy.icns
         buildPhase: resources
     dependencies:
       - package: Sparkle
+    preBuildScripts:
+      - name: Rust engine
+        script: '"$SRCROOT/../scripts/build-engine.sh" "$TARGET_TEMP_DIR/engine"'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_NAME: OpenTelex
@@ -54,7 +59,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         COMBINE_HIDPI_IMAGES: YES
         DEAD_CODE_STRIPPING: YES
-        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        # the Rust engine phase runs cargo on ../engine
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../engine/include
+        OTHER_LDFLAGS: $(TARGET_TEMP_DIR)/engine/libopentelex_engine.a
         GCC_WARN_INHIBIT_ALL_WARNINGS: NO
       configs:
         Release:

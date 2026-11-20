@@ -1,0 +1,77 @@
+/*
+ * OpenTelex engine — C interface to the Rust Telex engine (engine/src/ffi.rs).
+ *
+ * One engine per input context. Feed it every key-down; it answers either
+ * "let the key through" or "delete N characters, type this text instead".
+ * Not thread safe: call it from the event-tap thread only.
+ */
+#ifndef OPENTELEX_ENGINE_H
+#define OPENTELEX_ENGINE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define OT_MAX_TEXT 64
+
+/* Special keys for ot_engine_key (anything else is a printable ASCII character,
+ * lowercase for letters, with shift / caps lock passed separately). */
+#define OT_KEY_BACKSPACE  0x08u
+#define OT_KEY_TAB        0x09u
+#define OT_KEY_ENTER      0x0Du
+#define OT_KEY_ESC        0x1Bu
+#define OT_KEY_NAVIGATION 0x110000u /* arrows, Home, End, Page Up/Down */
+#define OT_KEY_OTHER      0x110001u
+
+enum {
+    OT_METHOD_TELEX = 0,
+    OT_METHOD_SIMPLE_TELEX_1 = 1,
+    OT_METHOD_SIMPLE_TELEX_2 = 2,
+};
+
+enum {
+    OT_ACTION_PASS = 0,             /* let the key event through unchanged */
+    OT_ACTION_REPLACE = 1,          /* swallow the key, send backspaces, type text */
+    OT_ACTION_REPLACE_THEN_KEY = 2, /* like REPLACE, then send the pressed key itself */
+};
+
+typedef struct OTEngine OTEngine;
+
+typedef struct {
+    uint8_t method;          /* OT_METHOD_* */
+    uint8_t spell_check;
+    uint8_t modern_tone;     /* oà, uý instead of òa, úy */
+    uint8_t quick_telex;     /* cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th */
+    uint8_t restore_invalid; /* put the typed keys back at word end if not Vietnamese */
+    uint8_t allow_zfwj;
+    uint8_t quick_start;     /* f->ph, j->gi, w->qu at word end */
+    uint8_t quick_end;       /* g->ng, h->nh, k->ch at word end */
+    uint8_t upper_first;     /* capitalise the first letter of a sentence */
+} OTOptions;
+
+typedef struct {
+    uint8_t action;      /* OT_ACTION_* */
+    uint16_t backspaces;
+    uint16_t len;
+    uint32_t text[OT_MAX_TEXT]; /* UTF-32 code points, `len` of them */
+} OTResult;
+
+OTEngine *ot_engine_new(void);
+void ot_engine_free(OTEngine *engine);
+void ot_engine_set_options(OTEngine *engine, const OTOptions *opts);
+/* Forget the current line (mouse click, app switch, cursor moved). */
+void ot_engine_reset(OTEngine *engine);
+/* Spell checking off for the rest of the current word. */
+void ot_engine_temp_off_spelling(OTEngine *engine);
+/* Telex off for the rest of the current word. */
+void ot_engine_temp_off(OTEngine *engine);
+void ot_engine_key(OTEngine *engine, uint32_t key, bool shift, bool caps_lock, bool command, OTResult *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* OPENTELEX_ENGINE_H */

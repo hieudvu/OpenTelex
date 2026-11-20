@@ -121,7 +121,7 @@ GitHub Actions:
 4. **Độ tin cậy macOS**: re-enable tap + watchdog, tag event, nhận diện Spotlight/Siri AI/Raycast/Alfred qua AX thay vì window list, `InjectionPolicy` theo app + role, Secure Input, poll quyền, SMAppService.
 5. **Ghi nhớ theo app + web**: `ContextStore` lưu `[String: Bool]` (JSON trong Application Support), `BrowserURLResolver`, mục "Nhớ … cho trang này" trong menu.
 6. **UI SwiftUI** theo `docs/redesign/index.html`: menu thanh menu (NSMenu), cửa sổ Cài đặt kiểu System Settings, onboarding cấp quyền, icon mới "Mũ nổi" (đã dựng xong: `assets/app-icon/`, build bằng `scripts/build-app-icons.sh` → `Assets.car` Liquid Glass cho macOS 26/27 + `OpenTelexLegacy.icns` cho macOS 15).
-7. **Engine Rust** (mục 7): Telex composer + validator, chạy differential test với C++ đến khi khớp, rồi thay qua `TypingEngine`. Xoá `legacy-engine/`.
+7. **Engine Rust** (mục 7): xong (2026-11-20). `engine/` (syllable, telex, session, ffi), golden test cho ~8.200 âm tiết thật, differential test với C++ trong CI. App gọi qua `macos/OpenTelex/EngineBridge.cpp`, giữ nguyên API `vKeyHandleEvent`/`vKeyHookState` nên `OpenKey.mm` không đổi; `legacy-engine/Engine.cpp` không còn được build vào app. Còn lại: xoá dần phần còn lại của `legacy-engine/` khi lớp Swift (bước 3) thay `OpenKey.mm`.
 8. **Tự sửa lỗi + học** theo `docs/AUTOCORRECT.md` mục 7: M0 (bảng va chạm + differential test) làm ngay trên engine C++ cũ; M1 loại A (sửa ngay lúc gõ) và M2 (nhớ theo chuỗi phím) bật mặc định; M3 loại B là Beta tự bật.
 9. ~~Windows~~: bỏ (2026-11-20). Thư mục `windows/` giữ nguyên để tham khảo, không build, không CI; khi xoá `legacy-engine/` ở bước 7 nó sẽ không còn build được và không cần sửa.
 
