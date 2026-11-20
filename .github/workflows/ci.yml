@@ -34,7 +34,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Rust targets
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        run: rustup target add aarch64-apple-darwin
 
       - name: Engine tests
         run: cd engine && cargo test --release
@@ -45,14 +45,13 @@ jobs:
       - name: Shell syntax
         run: for f in scripts/*.sh scripts/lib/*.sh; do bash -n "$f"; done
 
-      - name: Build (universal, unsigned)
+      - name: Build (arm64, unsigned)
         run: scripts/build.sh --unsigned
 
       - name: Check bundle
         run: |
           APP=build/release/Build/Products/Release/OpenTelex.app
-          lipo -archs "$APP/Contents/MacOS/OpenTelex" | grep -q arm64
-          lipo -archs "$APP/Contents/MacOS/OpenTelex" | grep -q x86_64
+          test "$(lipo -archs "$APP/Contents/MacOS/OpenTelex")" = arm64
           test -d "$APP/Contents/Frameworks/Sparkle.framework"
           test -f "$APP/Contents/Resources/Assets.car"
           test -f "$APP/Contents/Resources/OpenTelexLegacy.icns"

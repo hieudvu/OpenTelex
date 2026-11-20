@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Build the Rust engine as a static library for the archs Xcode is building
-# and put one (universal) libopentelex_engine.a in OUTDIR.
+# and put libopentelex_engine.a in OUTDIR. OpenTelex is Apple Silicon only.
 # Run by the Xcode "Rust engine" pre-build phase; also usable by hand:
-#   ARCHS="arm64 x86_64" scripts/build-engine.sh build/engine
+#   ARCHS=arm64 scripts/build-engine.sh build/engine
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,16 +19,14 @@ libs=()
 for arch in $ARCHS; do
   case "$arch" in
     arm64) triple=aarch64-apple-darwin ;;
-    x86_64) triple=x86_64-apple-darwin ;;
-    *) echo "error: no Rust target for arch $arch" >&2; exit 1 ;;
+    *) echo "error: OpenTelex builds for Apple Silicon (arm64) only, not $arch" >&2; exit 1 ;;
   esac
   if [ ! -d "$(rustc --print sysroot)/lib/rustlib/$triple/lib" ]; then
     if command -v rustup >/dev/null; then
       rustup target add "$triple"
     else
       echo "error: the Rust standard library for $triple is not installed." >&2
-      echo "       Homebrew's rust only has the host target; use rustup instead:" >&2
-      echo "       brew uninstall rust; brew install rustup; rustup-init -y; rustup target add $triple" >&2
+      echo "       install Rust with rustup: brew install rustup; rustup-init -y" >&2
       exit 1
     fi
   fi

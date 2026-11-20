@@ -61,7 +61,7 @@ targets:
       configs:
         Release:
           ONLY_ACTIVE_ARCH: NO
-          ARCHS: "arm64 x86_64"
+          ARCHS: arm64
           DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
 schemes:

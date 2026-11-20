@@ -8,7 +8,7 @@ Bộ gõ tiếng Việt cho macOS, chỉ Telex. Đây là bản fork cá nhân c
 - **Bảng mã:** chỉ Unicode dựng sẵn. Không có gõ tắt, không có công cụ chuyển mã.
 - **Thanh menu:** biểu tượng Vi / En (template), hiển thị đúng trên macOS 15, 26, 27.
 - **Cập nhật:** tự kiểm tra bản mới qua Sparkle, lấy từ GitHub Releases của repo này.
-- **Yêu cầu:** macOS 15 trở lên, quyền Trợ năng (Accessibility).
+- **Yêu cầu:** Mac chip Apple (M1 trở lên), macOS 15 trở lên, quyền Trợ năng (Accessibility). Không hỗ trợ Mac Intel.
 
 Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việt/Anh theo app và theo trang web, giao diện cài đặt native, tự sửa lỗi gõ (vi-lish). Thiết kế tự sửa lỗi ở [docs/AUTOCORRECT.md](docs/AUTOCORRECT.md), mock giao diện ở [docs/redesign/index.html](docs/redesign/index.html).
 
@@ -26,18 +26,13 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 
 ## Build
 
-Cần Xcode 26+, `brew install xcodegen` và Rust cài qua rustup có cả hai target (bản Release là universal):
-
-```sh
-brew install rustup && rustup-init -y      # rust của Homebrew chỉ có target arm64, không build được x86_64
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-```
+Cần Mac chip Apple, Xcode 26+, `brew install xcodegen` và Rust (`brew install rustup && rustup-init -y`). App chỉ build cho arm64.
 
 Xcode chạy `scripts/build-engine.sh` trước mỗi lần build để dựng `libopentelex_engine.a` cho đúng các arch đang build.
 
 ```sh
 make dev                # bản Debug, ký Developer ID (giữ quyền Trợ năng qua các lần build), rồi chạy
-make b                  # Release universal: ký, notarize, staple, DMG -> build/dist/ (luôn notarize)
+make b                  # Release arm64: ký, notarize, staple, DMG -> build/dist/ (luôn notarize)
 make project            # chỉ sinh lại macos/OpenTelex.xcodeproj
 make icons              # build lại icon (cần Chrome/Edge và Pillow)
 make test               # cargo test + differential test với engine C++ cũ

@@ -69,7 +69,7 @@ jobs:
 
       - name: Rust targets
         if: steps.exists.outputs.skip != '1'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        run: rustup target add aarch64-apple-darwin
 
       - name: Import signing certificate
         if: steps.exists.outputs.skip != '1'

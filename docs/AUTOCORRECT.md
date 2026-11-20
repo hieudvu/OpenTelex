@@ -145,6 +145,7 @@ Cảnh báo: chính Vikey cũng để `car`/`this` thành cả/thí khi đứng 
 
 ## 6. Model AI và MLX
 
+- Phần cứng đích: chỉ Mac chip Apple (M1 trở lên). Tính năng AI nào cũng được giả định chạy trên chip M (Neural Engine, Apple Foundation Models / Core ML), không cần đường lùi cho Mac Intel.
 - Không seq2seq, không MLX/LoRA trong app, không `NSSpellChecker`. Model lớn cũng không dùng để kiểm nhãn.
 - Loại B dùng **bigram âm tiết** đã cắt gọn (1–3 MB).
 - Chỉ khi từ điển không đủ để phân biệt "tiếng Việt gõ hỏng hay từ nước ngoài": thử một bộ chấm điểm logistic trên n-gram ký tự 1–4 đã băm, ~100 KB, vài chục micro giây, viết tay bằng Rust, không cần runtime suy luận. Model dưới 1M tham số train vài phút trên CPU, nên MLX không mang lại gì ở đây.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build OpenTelex.app (universal, Release), sign it with Developer ID, notarize,
+# Build OpenTelex.app (Apple Silicon only, Release), sign it with Developer ID, notarize,
 # staple and wrap it in a DMG. Flow adapted from continuo-app/scripts/build-one-arch.sh.
 #
 # Usage:
@@ -62,12 +62,12 @@ echo "==> OpenTelex $VERSION ($BUILD_NUMBER)"
 echo "==> Generating Xcode project…"
 xcodegen generate --spec macos/project.yml --quiet
 
-echo "==> Building universal Release…"
+echo "==> Building Release (arm64)…"
 rm -rf "$DERIVED/Build/Products/Release/OpenTelex.app"
 # Signing is done below, inside-out, never by xcodebuild (same as continuo).
 xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration Release \
   -derivedDataPath "$DERIVED" \
-  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  ARCHS="arm64" ONLY_ACTIVE_ARCH=NO \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   CODE_SIGNING_ALLOWED=NO \
   build > "$DIST/xcodebuild.log" 2>&1 || { tail -60 "$DIST/xcodebuild.log"; echo "!! xcodebuild failed" >&2; exit 1; }

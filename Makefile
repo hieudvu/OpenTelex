@@ -1,6 +1,6 @@
 # OpenTelex
 #
-#   make b                  build universal Release, sign, notarize, staple, DMG  -> build/dist/
+#   make b                  build Release (arm64), sign, notarize, staple, DMG  -> build/dist/
 #   make dev                Debug build signed with Developer ID, then (re)launch it
 #   make run                relaunch the last dev build
 #   make project            regenerate macos/OpenTelex.xcodeproj from macos/project.yml

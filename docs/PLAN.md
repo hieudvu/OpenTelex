@@ -1,6 +1,6 @@
 # OpenTelex — kế hoạch làm lại
 
-Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS (thư mục `windows/` giữ lại để tham khảo, không build), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
+Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS trên Mac chip Apple (M1 trở lên, không Intel; 2026-11-20) (thư mục `windows/` giữ lại để tham khảo, không build), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
 
 Thiết kế UI: `docs/redesign/index.html` (mở trực tiếp bằng trình duyệt, có ô gõ thử Telex).
 
@@ -102,7 +102,7 @@ Makefile:
 
 | Target | Làm gì |
 |---|---|
-| `make b` | Build Release arm64+x86_64, ký, notarize, staple, DMG vào `build/dist/` |
+| `make b` | Build Release arm64, ký, notarize, staple, DMG vào `build/dist/` |
 | `make dev` | Build Debug, ký Developer ID (để không mất quyền Trợ năng mỗi lần build), chạy app |
 | `make test` | Build và chạy `engine/tests` |
 | `make release VERSION=3.0.0` | Cập nhật version, tag `v3.0.0`, push → CI làm phần còn lại |
@@ -138,7 +138,7 @@ Vì sao Rust thay vì Swift:
 - `cargo test`, property test, fuzz: rất hợp để kiểm hàng chục nghìn chuỗi phím.
 - Không runtime, độ trễ mỗi phím vẫn ở mức micro giây.
 - Có tiền lệ: Gõ Nhanh dùng engine Rust không dependency, build `staticlib` cho macOS/Windows/Linux, kèm ~1MB test (22k từ tiếng Việt, 100k từ tiếng Anh). Học cách họ test, không chép kiến trúc (engine của họ dồn vào một file 430KB).
-- Chi phí: thêm `rustup target add aarch64-apple-darwin x86_64-apple-darwin` + `lipo` vào Makefile/CI; ranh giới FFI phải giữ nhỏ.
+- Chi phí: cần rustup (target `aarch64-apple-darwin`) trong Makefile/CI; ranh giới FFI phải giữ nhỏ.
 
 Giảm rủi ro khi thay engine: **differential test**. Một harness đưa cùng chuỗi phím vào engine C++ cũ và engine Rust, so kết quả. Bộ dữ liệu: mọi âm tiết tiếng Việt hợp lệ × các thứ tự gõ Telex khác nhau (`vieejt`, `vieetj`, `vietej`…), cộng danh sách từ tiếng Anh. Chỉ chấp nhận khác biệt đã ghi rõ là cố ý.
 
