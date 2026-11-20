@@ -1,6 +1,6 @@
 # OpenTelex — kế hoạch làm lại
 
-Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS (giữ source Windows), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
+Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS (thư mục `windows/` giữ lại để tham khảo, không build), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
 
 Thiết kế UI: `docs/redesign/index.html` (mở trực tiếp bằng trình duyệt, có ô gõ thử Telex).
 
@@ -72,7 +72,7 @@ OpenTelex/
 │   │   ├── Update/               # Sparkle
 │   │   └── Resources/Assets.xcassets
 │   └── OpenTelexTests/
-├── windows/                      # chuyển nguyên từ Sources/OpenKey/win32, sửa cho đủ build với engine mới
+├── windows/                      # chuyển nguyên từ Sources/OpenKey/win32, chỉ để tham khảo, không build
 ├── scripts/
 │   ├── build.sh                  # xcodebuild + strip + sign inside-out + notarize + staple + dmg
 │   ├── appcast.sh                # Sparkle generate_appcast
@@ -82,8 +82,7 @@ OpenTelex/
 │   └── ci-select-xcode.sh
 ├── .github/workflows/
 │   ├── ci.yml                    # PR: engine tests + build unsigned
-│   ├── release.yml               # tag v*: ký, notarize, DMG, appcast, GitHub Release
-│   └── windows.yml               # msbuild hiện có, sau này
+│   └── release.yml               # tag v*: ký, notarize, DMG, appcast, GitHub Release
 └── docs/
     ├── PLAN.md
     └── redesign/index.html
@@ -107,7 +106,6 @@ Makefile:
 | `make dev` | Build Debug, ký Developer ID (để không mất quyền Trợ năng mỗi lần build), chạy app |
 | `make test` | Build và chạy `engine/tests` |
 | `make release VERSION=3.0.0` | Cập nhật version, tag `v3.0.0`, push → CI làm phần còn lại |
-| `make win` | Placeholder (msbuild), chưa làm |
 | `make clean` | Xoá `build/` |
 
 GitHub Actions:
@@ -125,7 +123,7 @@ GitHub Actions:
 6. **UI SwiftUI** theo `docs/redesign/index.html`: menu thanh menu (NSMenu), cửa sổ Cài đặt kiểu System Settings, onboarding cấp quyền, icon mới "Mũ nổi" (đã dựng xong: `assets/app-icon/`, build bằng `scripts/build-app-icons.sh` → `Assets.car` Liquid Glass cho macOS 26/27 + `OpenTelexLegacy.icns` cho macOS 15).
 7. **Engine Rust** (mục 7): Telex composer + validator, chạy differential test với C++ đến khi khớp, rồi thay qua `TypingEngine`. Xoá `legacy-engine/`.
 8. **Tự sửa lỗi + học** theo `docs/AUTOCORRECT.md` mục 7: M0 (bảng va chạm + differential test) làm ngay trên engine C++ cũ; M1 loại A (sửa ngay lúc gõ) và M2 (nhớ theo chuỗi phím) bật mặc định; M3 loại B là Beta tự bật.
-9. **Windows** (sau): dùng chung crate `core` qua C ABI, workflow `windows.yml`.
+9. ~~Windows~~: bỏ (2026-11-20). Thư mục `windows/` giữ nguyên để tham khảo, không build, không CI; khi xoá `legacy-engine/` ở bước 7 nó sẽ không còn build được và không cần sửa.
 
 ## 7. Engine: viết lại bằng Rust
 
@@ -136,7 +134,7 @@ Vì sao không giữ C++:
 - Rút gọn C++ (bỏ VNI, bảng mã, macro) rồi lại viết lại là làm hai lần.
 
 Vì sao Rust thay vì Swift:
-- Dùng chung được cho Windows qua C ABI (`staticlib` + `cbindgen`), Swift thì không.
+- Gọi từ Swift qua C ABI (`staticlib` + `cbindgen`), tách rời hẳn phần app.
 - `cargo test`, property test, fuzz: rất hợp để kiểm hàng chục nghìn chuỗi phím.
 - Không runtime, độ trễ mỗi phím vẫn ở mức micro giây.
 - Có tiền lệ: Gõ Nhanh dùng engine Rust không dependency, build `staticlib` cho macOS/Windows/Linux, kèm ~1MB test (22k từ tiếng Việt, 100k từ tiếng Anh). Học cách họ test, không chép kiến trúc (engine của họ dồn vào một file 430KB).

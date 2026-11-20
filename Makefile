@@ -7,14 +7,13 @@
 #   make icons              rebuild assets/app-icon/build (needs Xcode 26+, Chrome/Edge, Pillow)
 #   make appcast VERSION=x  Sparkle appcast for build/dist/OpenTelex-x.dmg
 #   make release VERSION=x  build + appcast + tag + GitHub release from this Mac
-#   make win                Windows build (not wired yet)
 #   make clean
 
 SHELL := /bin/bash
 DEV_DERIVED := build/dev
 DEV_APP := $(DEV_DERIVED)/Build/Products/Debug/OpenTelex.app
 
-.PHONY: b dev run project icons appcast release win clean
+.PHONY: b dev run project icons appcast release clean
 
 project:
 	cd macos && xcodegen generate --spec project.yml --quiet
@@ -45,9 +44,6 @@ appcast:
 release:
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=3.0.1"; exit 1; }
 	scripts/release.sh "$(VERSION)"
-
-win:
-	@echo "Windows build is not wired yet (windows/OpenKey, built by .github/workflows/windows.yml)."; exit 1
 
 clean:
 	rm -rf build macos/OpenTelex.xcodeproj

@@ -16,9 +16,9 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `legacy-engine/` | Engine C++ của OpenKey (dùng chung macOS/Windows) |
+| `legacy-engine/` | Engine C++ của OpenKey |
 | `macos/` | App macOS. `project.yml` (XcodeGen) sinh ra `OpenTelex.xcodeproj` (không commit) |
-| `windows/` | Mã nguồn Windows (giữ nguyên, chưa phát triển tiếp) |
+| `windows/` | Mã nguồn Windows gốc của OpenKey, chỉ để tham khảo. Không build, không CI, không phát hành |
 | `assets/app-icon/` | Icon "Mũ nổi": `.icon` Liquid Glass, `.icns` cho macOS 15, icon Vi/En. `build/` được commit |
 | `scripts/` | Build, ký, notarize, appcast, release |
 | `docs/` | Kế hoạch, thiết kế |
