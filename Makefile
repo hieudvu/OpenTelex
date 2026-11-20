@@ -1,7 +1,6 @@
 # OpenTelex
 #
 #   make b                  build universal Release, sign, notarize, staple, DMG  -> build/dist/
-#   make b NOTARIZE=0       same, but skip notarization (local testing)
 #   make dev                Debug build signed with Developer ID, then (re)launch it
 #   make run                relaunch the last dev build
 #   make project            regenerate macos/OpenTelex.xcodeproj from macos/project.yml
@@ -14,7 +13,6 @@
 SHELL := /bin/bash
 DEV_DERIVED := build/dev
 DEV_APP := $(DEV_DERIVED)/Build/Products/Debug/OpenTelex.app
-NOTARIZE ?= 1
 
 .PHONY: b dev run project icons appcast release win clean
 
@@ -22,7 +20,7 @@ project:
 	cd macos && xcodegen generate --spec project.yml --quiet
 
 b:
-	@if [ "$(NOTARIZE)" = "0" ]; then scripts/build.sh --no-notarize; else scripts/build.sh; fi
+	scripts/build.sh
 
 dev: project
 	xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration Debug \

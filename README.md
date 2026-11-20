@@ -29,8 +29,7 @@ Cần Xcode 26+ và `brew install xcodegen`.
 
 ```sh
 make dev                # bản Debug, ký Developer ID (giữ quyền Trợ năng qua các lần build), rồi chạy
-make b                  # Release universal: ký, notarize, staple, DMG -> build/dist/
-make b NOTARIZE=0       # ký nhưng không notarize
+make b                  # Release universal: ký, notarize, staple, DMG -> build/dist/ (luôn notarize)
 make project            # chỉ sinh lại macos/OpenTelex.xcodeproj
 make icons              # build lại icon (cần Chrome/Edge và Pillow)
 ```

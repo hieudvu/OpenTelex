@@ -4,9 +4,10 @@
 # staple and wrap it in a DMG. Flow adapted from continuo-app/scripts/build-one-arch.sh.
 #
 # Usage:
-#   scripts/build.sh                    # sign + notarize + DMG  (make b)
-#   scripts/build.sh --no-notarize      # sign only, still makes a DMG (not for shipping)
-#   scripts/build.sh --unsigned         # no signing at all (CI on pull requests)
+#   scripts/build.sh                    # sign + notarize + staple + DMG  (make b)
+#   scripts/build.sh --unsigned         # compile check only, no app is packaged (CI on pull requests)
+#
+# Every packaged build is notarized. There is deliberately no "sign but skip notarization" mode.
 #
 # Env:
 #   VERSION        marketing version (default: MARKETING_VERSION in macos/project.yml)
@@ -22,12 +23,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-NOTARIZE=1
 SIGN=1
 while [ $# -gt 0 ]; do
   case "$1" in
-    --no-notarize) NOTARIZE=0; shift ;;
-    --unsigned) SIGN=0; NOTARIZE=0; shift ;;
+    --unsigned) SIGN=0; shift ;;
     -h|--help) awk 'NR>1 && !/^#/ {exit} NR>1' "$0"; exit 0 ;;
     *) echo "!! unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -120,27 +119,25 @@ codesign --force --options runtime --timestamp \
   --sign "$IDENTITY" --entitlements "$ENTITLEMENTS" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 
-if [ "$NOTARIZE" = 1 ]; then
-  echo "==> Notarizing (profile: $NOTARY_PROFILE)…"
-  ZIP="$DERIVED/OpenTelex-notarize.zip"
-  LOG="$DERIVED/notary.log"
-  rm -f "$ZIP"
-  # notarytool takes a zip/dmg/pkg, never a bare .app
-  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
-  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1 | tee "$LOG"
-  if ! grep -q "status: Accepted" "$LOG"; then
-    SUBID="$(grep -m1 "  id:" "$LOG" | awk '{print $2}')"
-    [ -n "${SUBID:-}" ] && xcrun notarytool log "$SUBID" --keychain-profile "$NOTARY_PROFILE" || true
-    echo "!! notarization failed" >&2; exit 1
-  fi
-  rm -f "$ZIP"
-  xcrun stapler staple "$APP"
-  xcrun stapler validate "$APP"
-  SPCTL_OUT="$(spctl -a -vvv -t exec "$APP" 2>&1)" && SPCTL_STATUS=0 || SPCTL_STATUS=$?
-  echo "$SPCTL_OUT"
-  if [ "$SPCTL_STATUS" -ne 0 ] || ! grep -q ': accepted' <<<"$SPCTL_OUT"; then
-    echo "!! Gatekeeper rejects the stapled app" >&2; exit 1
-  fi
+echo "==> Notarizing (profile: $NOTARY_PROFILE)…"
+ZIP="$DERIVED/OpenTelex-notarize.zip"
+LOG="$DERIVED/notary.log"
+rm -f "$ZIP"
+# notarytool takes a zip/dmg/pkg, never a bare .app
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
+xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1 | tee "$LOG"
+if ! grep -q "status: Accepted" "$LOG"; then
+  SUBID="$(grep -m1 "  id:" "$LOG" | awk '{print $2}')"
+  [ -n "${SUBID:-}" ] && xcrun notarytool log "$SUBID" --keychain-profile "$NOTARY_PROFILE" || true
+  echo "!! notarization failed" >&2; exit 1
+fi
+rm -f "$ZIP"
+xcrun stapler staple "$APP"
+xcrun stapler validate "$APP"
+SPCTL_OUT="$(spctl -a -vvv -t exec "$APP" 2>&1)" && SPCTL_STATUS=0 || SPCTL_STATUS=$?
+echo "$SPCTL_OUT"
+if [ "$SPCTL_STATUS" -ne 0 ] || ! grep -q ': accepted' <<<"$SPCTL_OUT"; then
+  echo "!! Gatekeeper rejects the stapled app" >&2; exit 1
 fi
 
 echo "==> Creating DMG…"
@@ -155,8 +152,4 @@ rm -rf "$STAGE"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 shasum -a 256 "$DMG" | awk '{print $1}' > "$DMG.sha256"
 
-if [ "$NOTARIZE" = 1 ]; then
-  echo "✅ notarized + stapled → $DMG"
-else
-  echo "✅ signed (NOT notarized) → $DMG"
-fi
+echo "✅ notarized + stapled → $DMG"
