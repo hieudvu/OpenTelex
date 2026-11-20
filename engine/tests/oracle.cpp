@@ -1,4 +1,4 @@
-// Oracle: drives the legacy OpenKey C++ engine (legacy-engine/) outside the app,
+// Oracle: drives the legacy OpenKey C++ engine (engine/tests/legacy/) outside the app,
 // applying its output to a text buffer exactly like the old macos/OpenTelex/OpenKey.mm did
 // (Unicode code table, no macros). Used by the Rust engine's differential tests.
 //
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 #include <map>
-#include "../../legacy-engine/Engine.h"
+#include "legacy/Engine.h"
 
 int vLanguage = 1, vInputType = 2, vFreeMark = 0, vCodeTable = 0, vCheckSpelling = 1,
     vUseModernOrthography = 1, vQuickTelex = 0, vSwitchKeyStatus = 0, vRestoreIfWrongSpelling = 0,

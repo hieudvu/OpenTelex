@@ -16,8 +16,7 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app. Event tap `macos/OpenTelex/OpenKey.m` gọi thẳng vào đây |
-| `legacy-engine/` | Engine C++ của OpenKey. App không dùng nữa; chỉ giữ làm oracle cho differential test |
+| `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app. Event tap `macos/OpenTelex/OpenKey.m` gọi thẳng vào đây. `engine/tests/legacy/` + `engine/tests/oracle.cpp` là engine C++ cũ của OpenKey, chỉ dùng làm mốc so sánh trong differential test |
 | `macos/` | App macOS. `project.yml` (XcodeGen) sinh ra `OpenTelex.xcodeproj` (không commit) |
 | `windows/` | Mã nguồn Windows gốc của OpenKey, chỉ để tham khảo. Không build, không CI, không phát hành |
 | `assets/app-icon/` | Icon "Mũ nổi": `.icon` Liquid Glass, `.icns` cho macOS 15, icon Vi/En. `build/` được commit |

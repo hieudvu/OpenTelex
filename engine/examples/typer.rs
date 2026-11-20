@@ -1,4 +1,4 @@
-//! Same interface as engine/oracle: one key sequence per line on stdin,
+//! Same interface as engine/tests/oracle.cpp: one key sequence per line on stdin,
 //! prints "<input>\t<text>". Flags mirror the oracle's.
 use opentelex_engine::{type_keys, Engine, Method, Options};
 use std::io::{self, BufRead, Write};

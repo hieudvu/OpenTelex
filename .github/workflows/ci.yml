@@ -4,9 +4,9 @@ name: macOS CI
 on:
   push:
     branches: [master]
-    paths: ['macos/**', 'engine/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
+    paths: ['macos/**', 'engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['macos/**', 'engine/**', 'legacy-engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
+    paths: ['macos/**', 'engine/**', 'assets/app-icon/build/**', 'scripts/**', 'Makefile', '.github/workflows/ci.yml']
 
 permissions:
   contents: read

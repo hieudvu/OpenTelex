@@ -36,8 +36,9 @@ flags() {
   esac
 }
 
-clang++ -std=gnu++17 -O1 -w -I"$ROOT/legacy-engine" "$ROOT/engine/oracle/oracle.cpp" \
-  "$ROOT"/legacy-engine/{Engine,Vietnamese,Macro,SmartSwitchKey,ConvertTool}.cpp -o "$OUT/oracle"
+LEGACY="$ROOT/engine/tests/legacy"
+clang++ -std=gnu++17 -O1 -w -I"$LEGACY" "$ROOT/engine/tests/oracle.cpp" \
+  "$LEGACY"/{Engine,Vietnamese,Macro,SmartSwitchKey,ConvertTool}.cpp -o "$OUT/oracle"
 (cd "$ROOT/engine" && cargo build -q --release --example typer)
 TYPER="$ROOT/engine/target/release/examples/typer"
 rm -rf "$OUT/corpus" "$OUT"/*.unexpected "$OUT"/*.regressions
