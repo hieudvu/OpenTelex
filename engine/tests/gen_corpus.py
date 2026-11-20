@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 """Generate key-sequence corpora for the differential test (engine vs legacy oracle).
 
-Writes into the given directory:
-  syllables.txt  every Vietnamese syllable the rules allow, typed several ways
-  english.txt    words from /usr/share/dict/words (and a few capitalised)
-  edits.txt      typing with backspaces, multi-word lines, punctuation
+Writes into the given directory (NAME.expected = "keys<TAB>expected text" for the
+corpora that have a known right answer; differential.sh scores both engines on them):
+  syllables       every real syllable, typed several ways (tone last, tone before the
+                  final, marks after the plain letters)
+  caps            the same, Capitalised and ALL CAPS
+  sentences       several syllables with spaces and punctuation
+  edits-checked   backspacing with a known result: retype a deleted word, delete and
+                  retype the last consonant, go back into the previous word for the tone
+  loanwords       golden/known-gaps.tsv (taxi, kilô…): expected per the word list
+  standalone-w    ư/ơ typed with w, [ and ] alone (Telex and Simple Telex 2 only;
+                  standalone-w.sets lists the option sets)
+  english         words from /usr/share/dict/words (and a few capitalised)
+  english-spaced  the same, each followed by a space
+  edits           random editing, no expected text (review only)
 
 Usage: gen_corpus.py OUTDIR REAL_SYLLABLES_TSV [--english N]
 
@@ -137,6 +147,13 @@ def real_variants(path):
         tone = keys[-1] if keys[-1] in "sfrxj" else ""
         body = keys[:-1] if tone else keys
         outs = [keys]
+        # loanwords written as one word ("đeca", "aids"): nobody types them any other way
+        import re
+        if len(re.findall(r"[aeiouyw]+", body)) > 1 or re.search(r"[aeiouy][^aeiouyw]+[aeiouy]", syl):
+            if keys not in seen:
+                seen.add(keys)
+                yield keys, syl
+            continue
         # tone right after the last vowel (before the final consonant)
         j = max((i for i, c in enumerate(body) if c in "aeiouyw"), default=-1)
         if tone and 0 <= j < len(body) - 1:
@@ -167,6 +184,78 @@ def real_variants(path):
                 yield o, syl
 
 
+def write(outdir, name, pairs, sets=None):
+    open(os.path.join(outdir, name + ".txt"), "w").write("".join(k + "\n" for k, _ in pairs))
+    open(os.path.join(outdir, name + ".expected"), "w").write("".join(f"{k}\t{v}\n" for k, v in pairs))
+    if sets:
+        open(os.path.join(outdir, name + ".sets"), "w").write(" ".join(sets) + "\n")
+
+
+def ends_word(keys):
+    """Keys as typed at the end of a word: a space so word-end rules run."""
+    return keys + " "
+
+
+def caps_pairs(pairs):
+    out = []
+    for k, v in pairs:
+        out.append((ends_word(k[0].upper() + k[1:]), v[0].upper() + v[1:] + " "))
+        out.append((ends_word(k.upper()), v.upper() + " "))
+    return out
+
+
+def sentence_pairs(pairs):
+    rnd = random.Random(11)
+    out = []
+    for _ in range(4000):
+        ws = [rnd.choice(pairs) for _ in range(rnd.randint(2, 6))]
+        keys, text = [], []
+        for i, (k, v) in enumerate(ws):
+            sep = rnd.choice([" ", " ", " ", ", ", ". ", "; ", " - "]) if i < len(ws) - 1 else " "
+            keys.append(k + sep)
+            text.append(v + sep)
+        out.append(("".join(keys), "".join(text)))
+    return out
+
+
+def edit_pairs(pairs):
+    rnd = random.Random(5)
+    out = []
+    for k, v in pairs:
+        # type, delete the whole word, type it again
+        out.append((k + "<" * len(v) + k + " ", v + " "))
+        # delete the last letter and type it again (plain final consonant)
+        if v[-1] in "cghmnpt" and k[-1] == v[-1]:
+            out.append((k + "<" + v[-1] + " ", v + " "))
+        # go back into the previous word and add the tone there
+        if k[-1] in "sfrxj" and len(k) > 1:
+            out.append((k[:-1] + " <" + k[-1] + " ", v + " "))
+    for _ in range(3000):
+        (k1, v1), (k2, v2) = rnd.choice(pairs), rnd.choice(pairs)
+        out.append((k1 + "<" * len(v1) + k2 + " ", v2 + " "))      # replace a word
+        out.append((k1 + " |" + k2 + " ", v1 + " " + v2 + " "))    # click, then type on
+    return out
+
+
+def loanword_pairs(path):
+    out = []
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("#") or not line.strip():
+            continue
+        keys, want = line.rstrip("\n").split("\t")[:2]
+        out.append((ends_word(keys), want + " "))
+    return out
+
+
+def standalone_pairs(pairs):
+    """ư typed as a lone w (Telex, Simple Telex 2), ơ/ư as [ ] (Telex): "tw" -> "tư"."""
+    out = []
+    for k, v in pairs:
+        if "uw" in k and "uwow" not in k and "uwo" not in k and not k.startswith("q"):
+            out.append((ends_word(k.replace("uw", "w", 1)), v + " "))
+    return out
+
+
 def main():
     outdir = sys.argv[1]
     real = sys.argv[2]
@@ -174,8 +263,12 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     pairs = list(real_variants(real))
     sy = [k for k, _ in pairs]
-    open(os.path.join(outdir, "syllables.txt"), "w").write("\n".join(sy) + "\n")
-    open(os.path.join(outdir, "syllables.expected"), "w").write("\n".join(f"{k}\t{v}" for k, v in pairs) + "\n")
+    write(outdir, "syllables", pairs)
+    write(outdir, "caps", caps_pairs(pairs))
+    write(outdir, "sentences", sentence_pairs(pairs))
+    write(outdir, "edits-checked", edit_pairs(pairs))
+    write(outdir, "loanwords", loanword_pairs(os.path.join(os.path.dirname(real), "known-gaps.tsv")))
+    write(outdir, "standalone-w", standalone_pairs(pairs), sets=["telex", "simple2"])
     en = english(n)
     open(os.path.join(outdir, "english.txt"), "w").write("\n".join(en) + "\n")
     # the same words followed by a space, so word-end rules (restore, quick consonants) run

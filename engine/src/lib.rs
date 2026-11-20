@@ -3,12 +3,14 @@
 //! - [`syllable`]: letters, tones, syllable structure, where the tone goes.
 //! - [`telex`]: how one key changes the word being typed.
 //! - [`session`]: the per-key state machine the app drives.
+//! - [`loanwords`]: known loanwords (đeca, kiôt) typed exactly at word end.
 //! - [`app_memory`]: Vietnamese / English remembered per app.
 //! - [`mac`]: macOS key codes.
 //! - [`ffi`]: the C ABI used by the macOS app (`include/opentelex_engine.h`).
 
 pub mod app_memory;
 pub mod ffi;
+pub mod loanwords;
 pub mod mac;
 pub mod session;
 pub mod syllable;

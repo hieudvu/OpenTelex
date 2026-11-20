@@ -38,7 +38,10 @@ make icons              # build lại icon (cần Chrome/Edge và Pillow)
 make test               # cargo test + differential test với engine C++ cũ
 ```
 
-Differential test (`engine/tests/differential.sh`) cho cùng chuỗi phím vào engine C++ cũ và engine Rust: engine mới phải gõ đúng ít nhất bằng số âm tiết thật mà engine cũ gõ đúng, không được hỏng âm tiết nào ngoài `engine/tests/allowed-regressions.tsv`, và không được biến đổi nhiều từ tiếng Anh hơn engine cũ.
+Test engine (`make test`, chạy cả trong CI):
+
+- `cargo test`: mọi âm tiết thật (~8.200) với mọi kiểu gõ và tuỳ chọn (kể cả "khôi phục nếu sai chính tả" không được phá từ thật), các luật hành vi ở `engine/tests/golden/rules.tsv`, ~92.000 chuỗi phím ngẫu nhiên trên 768 tổ hợp tuỳ chọn (không panic, engine luôn khớp với chữ trên màn hình, kết quả vừa với giới hạn app gửi được), C ABI.
+- Differential (`engine/tests/differential.sh`): cùng chuỗi phím vào engine C++ cũ và engine Rust, 7 bộ tuỳ chọn × các bộ dữ liệu có đáp án (âm tiết thật gõ nhiều cách, viết hoa, câu có dấu câu, sửa bằng ⌫, từ mượn, w/[ ] đứng riêng). Engine mới phải đúng ít nhất bằng engine cũ, không được sai ca nào engine cũ đúng (trừ các ca ghi rõ lý do ở `engine/tests/allowed-regressions.tsv`), và không được biến đổi nhiều từ tiếng Anh hơn.
 
 Ký bằng "Developer ID Application: Hieu Vu (S5PPDYUJ5F)" (`scripts/lib/signing-identity.sh` chọn chứng chỉ còn hạn lâu nhất; ghi đè bằng `OPENTELEX_SIGN_IDENTITY=<sha1>`). Notarize dùng profile notarytool `continuo-notary` (ghi đè bằng `NOTARY_PROFILE=`).
 

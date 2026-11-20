@@ -4,10 +4,13 @@
 #
 # The legacy engine is a reference, not the truth (it accepts rhymes that do
 # not exist, puts tones on the wrong vowel of "oao", …), so this does not ask
-# for identical output. It fails when the new engine
-#   1. types fewer real syllables right than the legacy one, or types one wrong
-#      that the legacy one gets right and that is not listed in allowed-regressions.tsv;
-#   2. changes more English words than the legacy one.
+# for identical output. For every corpus with a known answer (see gen_corpus.py:
+# syllables, caps, sentences, edits-checked, loanwords, standalone-w) it fails when
+# the new engine
+#   1. gets fewer cases right than the legacy one, or
+#   2. gets a case wrong that the legacy one gets right, unless that case is
+#      listed (with the reason) in allowed-regressions.tsv;
+# and for the English word lists when it changes more words than the legacy one.
 # Every difference is still written to build/differential/<set>-<corpus>.diff for review.
 #
 # Usage: engine/tests/differential.sh [option-set …]
@@ -37,6 +40,7 @@ clang++ -std=gnu++17 -O1 -w -I"$ROOT/legacy-engine" "$ROOT/engine/oracle/oracle.
   "$ROOT"/legacy-engine/{Engine,Vietnamese,Macro,SmartSwitchKey,ConvertTool}.cpp -o "$OUT/oracle"
 (cd "$ROOT/engine" && cargo build -q --release --example typer)
 TYPER="$ROOT/engine/target/release/examples/typer"
+rm -rf "$OUT/corpus" "$OUT"/*.unexpected "$OUT"/*.regressions
 python3 "$ROOT/engine/tests/gen_corpus.py" "$OUT/corpus" "$ROOT/engine/tests/golden/syllables.tsv" >/dev/null
 ALLOWED="$ROOT/engine/tests/allowed-regressions.tsv"
 
@@ -52,29 +56,40 @@ for set in "${SETS[@]}"; do
     paste "$OUT/$name.legacy" "$OUT/$name.new" | awk -F'\t' '$2 != $4 { print $1 "\t" $2 "\t" $4 }' > "$OUT/$name.diff"
     diffs=$(wc -l < "$OUT/$name.diff" | tr -d ' ')
     total=$(wc -l < "$corpus" | tr -d ' ')
+    if [ -f "${corpus%.txt}.sets" ] && ! grep -qw "$set" "${corpus%.txt}.sets"; then
+      continue
+    fi
     case "$corpus" in
-      */syllables.txt)
-        # oldtone: the golden list is in the modern style, so only compare where both styles agree
-        paste "$OUT/corpus/syllables.expected" "$OUT/$name.legacy" "$OUT/$name.new" | awk -F'\t' -v s="$set" '
+      */english*.txt)
+        ol=$(awk -F'\t' '{ w = $1; sub(/ $/, "", w); o = $2; sub(/ $/, "", o); if (w != o) d++ } END { print d + 0 }' "$OUT/$name.legacy")
+        nw=$(awk -F'\t' '{ w = $1; sub(/ $/, "", w); o = $2; sub(/ $/, "", o); if (w != o) d++ } END { print d + 0 }' "$OUT/$name.new")
+        printf '%-28s %6s cases %5s differ | English words changed: legacy %5s  new %5s\n' "$name" "$total" "$diffs" "$ol" "$nw"
+        [ "$nw" -le "$ol" ] || FAIL=1
+        ;;
+      *)
+        if [ ! -f "${corpus%.txt}.expected" ]; then
+          printf '%-28s %6s cases %5s differ (review %s)\n' "$name" "$total" "$diffs" "$OUT/$name.diff"
+          continue
+        fi
+        # right = exactly the expected text; a regression = legacy right, new wrong
+        paste "${corpus%.txt}.expected" "$OUT/$name.legacy" "$OUT/$name.new" | awk -F'\t' -v s="$set" '
           { n++; if ($4 == $2) ol++; if ($6 == $2) nw++;
             if ($6 != $2 && $4 == $2) print s "\t" $1 "\t" $2 "\t" $6 > "/dev/stderr" }
           END { printf "%d %d %d\n", n, ol, nw }' > "$OUT/$name.score" 2> "$OUT/$name.regressions"
         read -r n ol nw < "$OUT/$name.score"
-        awk -F'\t' 'FILENAME == ARGV[1] { if ($0 !~ /^#/) ok[$1 FS $2] = 1; next } !(($1 FS $2) in ok)' \
+        # allowed-regressions.tsv: set (or *)<TAB>keys (trailing space of the case ignored)
+        # Keys are compared in lower case ("Aa" and "AA" are covered by "aa"), and a listed
+        # word also covers sentences and edits that contain it as one of their words.
+        awk -F'\t' 'FILENAME == ARGV[1] { if ($0 !~ /^#/ && NF >= 2) ok[$1 FS tolower($2)] = 1; next }
+                     { n = split(tolower($2), w, /[ ,.;|<-]+/); allowed = 0
+                       for (i = 1; i <= n; i++) if (w[i] != "" && ((($1 FS w[i]) in ok) || (("*" FS w[i]) in ok))) allowed = 1
+                       if (!allowed) print }' \
           "$ALLOWED" "$OUT/$name.regressions" > "$OUT/$name.unexpected"
         bad=$(wc -l < "$OUT/$name.unexpected" | tr -d ' ')
-        printf '%-26s %6s cases %5s differ | real syllables right: legacy %5s  new %5s | unlisted regressions %s\n' \
+        printf '%-28s %6s cases %5s differ | right: legacy %5s  new %5s | unlisted regressions %s\n' \
           "$name" "$total" "$diffs" "$ol" "$nw" "$bad"
-        if [ "$set" != oldtone ] && { [ "$nw" -lt "$ol" ] || [ "$bad" != 0 ]; }; then FAIL=1; fi
-        ;;
-      */english*.txt)
-        ol=$(awk -F'\t' '{ w = $1; sub(/ $/, "", w); o = $2; sub(/ $/, "", o); if (w != o) d++ } END { print d + 0 }' "$OUT/$name.legacy")
-        nw=$(awk -F'\t' '{ w = $1; sub(/ $/, "", w); o = $2; sub(/ $/, "", o); if (w != o) d++ } END { print d + 0 }' "$OUT/$name.new")
-        printf '%-26s %6s cases %5s differ | English words changed: legacy %5s  new %5s\n' "$name" "$total" "$diffs" "$ol" "$nw"
-        [ "$nw" -le "$ol" ] || FAIL=1
-        ;;
-      *)
-        printf '%-26s %6s cases %5s differ (review %s)\n' "$name" "$total" "$diffs" "$OUT/$name.diff"
+        # oldtone: the expected text is in the modern style, so only regressions count
+        if [ "$bad" != 0 ] || { [ "$set" != oldtone ] && [ "$nw" -lt "$ol" ]; }; then FAIL=1; fi
         ;;
     esac
   done

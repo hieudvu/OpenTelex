@@ -1,7 +1,23 @@
-# Real syllables the legacy engine types and the new one deliberately does not.
-# set<TAB>keys<TAB>why (only the first two columns are matched)
-nospell	eeke	êke: a two-syllable loanword typed as one; ^ is only applied within the last vowel group
-nospell	ooboa	ôboa: same (two syllables typed as one)
-nospell	saambanh	sâmbanh: same
-quick	taka	taka: with quick end consonants "tak" reads as "tac", so "a" makes "tâk"
-oldtone	kuor	kuo is not Vietnamese; uo puts the tone where uô/ươ will carry it
+# Cases the legacy engine types as expected and the new one deliberately does not.
+# set (or * for every set)<TAB>keys (lower case; the case typed does not matter)<TAB>why
+# Only the first two columns are matched. Keep this list short: every line needs a reason.
+*	nguwowf	"ngườ" is in the word list, but ươ cannot end a syllable: at the word end ư loses its horn (thuở, huơ)
+restore	aa	"â" alone: the keys are the English word "aa", and "restore if not Vietnamese" gives English the benefit
+restore	aw	"ă" alone: same, "aw" is English
+restore	mawk	"măk": same, "mawk" is an English word
+quick	makw	quick end consonants read k as ch, and ăch is not a rhyme; măk is a loanword typed "mawk"
+# With quick end consonants g, h, k mean ng, nh, ch: loanwords ending in them change, as in the legacy engine.
+quickend	ag	the option: g = ng (legacy: "ang" too)
+quickend	ak	the option: k = ch
+quickend	bih	the option: h = nh
+quickend	choah	the option: h = nh
+quickend	eke	the option: k = ch, so "eke" reads as "êch" (legacy too)
+quickend	lek	the option: k = ch
+quickend	log	the option: g = ng
+# Quick Telex: cc = ch and nn = ng, also as the final consonant (legacy does the same).
+quicktelex	cc	the option: cc = ch
+quicktelex	tts	the option: tt = th at the start
+quicktelex	sonnet	the option: nn = ng after the vowel ("ann" = "ang")
+quicktelex	tannin	same
+quicktelex	tennis	same
+quicktelex	vaccin	the option: cc = ch after the vowel

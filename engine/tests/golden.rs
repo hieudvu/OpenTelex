@@ -60,3 +60,41 @@ fn rules() {
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
+
+/// The real syllables must also survive the other methods and every word-end rule
+/// ("restore if not Vietnamese" must never undo a real word).
+#[test]
+fn every_real_syllable_under_other_options() {
+    let rows = rows("syllables.tsv");
+    // deliberate differences, with their reasons: tests/allowed-regressions.tsv
+    let path = format!("{}/tests/allowed-regressions.tsv", env!("CARGO_MANIFEST_DIR"));
+    let allowed: Vec<(String, String)> = std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .map(|l| {
+            let mut f = l.split('\t');
+            (f.next().unwrap().to_string(), f.next().unwrap_or("").to_string())
+        })
+        .collect();
+    for spec in ["telex", "simple2", "restore", "telex,restore", "quickstart,quickend", "quicktelex", "zfwj", "upper"] {
+        let mut bad = Vec::new();
+        for r in &rows {
+            let (keys, want) = (&r[0], &r[1]);
+            // "upper": capital letter at the start of a sentence (after ". ")
+            let (typed, want) = if spec == "upper" {
+                let mut c = want.chars();
+                let cap: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+                (format!(". {keys} "), format!(". {cap}"))
+            } else {
+                (format!("{keys} "), want.clone())
+            };
+            let got = type_keys(&mut Engine::new(opts(spec)), &typed);
+            let ok = allowed.iter().any(|(set, k)| k == keys && (set == "*" || spec.split(',').any(|p| p == set)));
+            if got.trim_end() != want && !ok {
+                bad.push(format!("{keys} -> {got:?}, want {want:?}"));
+            }
+        }
+        assert!(bad.is_empty(), "[{spec}] {} wrong:\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
+    }
+}

@@ -220,6 +220,11 @@ impl Word {
             return false;
         };
         if self.letters[i].circ {
+            // spell check off, "êk" + e: a consonant came after the ^ vowel, so this
+            // e starts the next syllable of a word typed in one go ("êke", "sâmbanh")
+            if !opts.spell_check && self.letters[i + 1..].iter().any(|l| l.is_consonant_letter()) {
+                return false;
+            }
             self.letters[i].circ = false;
             self.undo_with(c);
             return true;
@@ -348,6 +353,10 @@ impl Word {
     fn quick_telex(&mut self, c: char, caps: bool) -> bool {
         let Some(last) = self.letters.last().copied() else { return false };
         if last.base != c || last.circ || last.horn || last.stroke {
+            return false;
+        }
+        // after the vowels only ch and ng can end a syllable: "cotton", "hippy" stay
+        if self.has_vowel() && !matches!(c, 'c' | 'n') {
             return false;
         }
         let second = match c {

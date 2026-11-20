@@ -217,10 +217,16 @@ fn strip_marks(s: &str) -> String {
 /// `loose`: ignore ^ / horn / breve, they may still come ("viet" + e).
 pub fn rhyme_ok(rhyme: &str, prefix: bool, loose: bool, quick_end: bool) -> bool {
     let want = if loose { strip_marks(rhyme) } else { rhyme.to_string() };
-    let extra: &[&str] = if quick_end { &["g", "h", "k"] } else { &[] };
     let want_open = want.chars().all(|c| is_vowel_base(strip_marks(&c.to_string()).chars().next().unwrap_or(c)));
     RHYMES.iter().chain(RHYMES_MORE.iter()).any(|(nuc, finals)| {
-        finals.split(' ').chain(extra.iter().copied()).any(|fin| {
+        // quick end consonants: g, h, k stand for ng, nh, ch, so only where those may end the rhyme
+        let quick = finals.split(' ').filter_map(|f| match f {
+            "ng" if quick_end => Some("g"),
+            "nh" if quick_end => Some("h"),
+            "ch" if quick_end => Some("k"),
+            _ => None,
+        });
+        finals.split(' ').chain(quick).any(|fin| {
             let mut r = String::from(*nuc);
             r.push_str(fin);
             let r = if loose { strip_marks(&r) } else { r };
@@ -391,7 +397,7 @@ pub fn tone_fits_final(letters: &[Letter], parts: Parts, tone: Tone) -> bool {
         return true;
     }
     let fin: String = letters[parts.vowel_end..].iter().map(|l| l.base).collect();
-    if matches!(fin.as_str(), "c" | "ch" | "p" | "t") {
+    if matches!(fin.as_str(), "c" | "ch" | "p" | "t" | "k") {
         return matches!(tone, Tone::Acute | Tone::Dot);
     }
     true
@@ -420,8 +426,9 @@ pub fn tone_position(letters: &[Letter], modern: bool, rules: Rules) -> Option<u
         return Some(s + 1);
     }
     let pair: String = letters[s..e].iter().map(|l| l.base).collect();
-    // ie, ye, uo, ue only exist as iê, yê, uô/ươ, uê: the tone goes where it will end up
-    if matches!(pair.as_str(), "ie" | "ye" | "uo" | "ue") || modern && matches!(pair.as_str(), "oa" | "oe" | "uy") {
+    // ie, ye, ue only exist as iê, yê, uê: the tone goes where it will end up. (Plain "uo"
+    // also appears in loanwords, "kủo", so it keeps the default until ô/ơ shows up.)
+    if matches!(pair.as_str(), "ie" | "ye" | "ue") || modern && matches!(pair.as_str(), "oa" | "oe" | "uy") {
         Some(s + 1)
     } else {
         Some(s)

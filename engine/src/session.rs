@@ -100,6 +100,11 @@ impl Engine {
         }
     }
 
+    /// The text the engine believes is on screen since the last reset (for tests).
+    pub fn line(&self) -> &[char] {
+        &self.line
+    }
+
     /// Forget everything (mouse click, app switch, cursor moved).
     pub fn reset(&mut self) {
         self.line.clear();
@@ -228,6 +233,9 @@ impl Engine {
     /// What the word should become at a word break, if anything.
     fn finish_word(&self, opts: &Options) -> Option<Vec<char>> {
         let rules = opts.rules();
+        if let Some(w) = crate::loanwords::lookup(&self.keys) {
+            return Some(w);
+        }
         if !self.word.frozen && (opts.quick_start || opts.quick_end) {
             if let Some(w) = quick_consonants(&self.word, opts) {
                 return Some(w.render(opts));
@@ -388,5 +396,6 @@ fn quick_consonants(word: &Word, opts: &Options) -> Option<Word> {
             }
         }
     }
-    changed.then_some(w)
+    // only when that makes a Vietnamese syllable ("hag" -> "hang", not "rupiah" -> "rupianh")
+    (changed && syllable::check(&w.letters, w.tone, opts.rules(), syllable::Check::Final)).then_some(w)
 }
