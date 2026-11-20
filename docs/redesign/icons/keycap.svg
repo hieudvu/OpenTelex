@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbfd"/><stop offset="1" stop-color="#d9dbe2"/></linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef0f4"/></linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#1b2440" flood-opacity=".22"/></filter>
+    <filter id="o" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".18"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#o)"/>
+  <rect x="232" y="222" width="560" height="560" rx="120" fill="url(#cap)" filter="url(#s)"/>
+  <rect x="232.5" y="222.5" width="559" height="559" rx="120" fill="none" stroke="#000" stroke-opacity=".06"/>
+  <text x="512" y="660" text-anchor="middle" font-family="SF Pro Rounded, ui-rounded, -apple-system, system-ui, sans-serif" font-weight="600" font-size="400" fill="#1d1d1f">a</text>
+  <path d="M 420 330 Q 512 425 604 330" fill="none" stroke="#007aff" stroke-width="48" stroke-linecap="round"/>
+</svg>

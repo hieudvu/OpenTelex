@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b4bd8"/><stop offset=".55" stop-color="#2a2f8f"/><stop offset="1" stop-color="#161842"/></linearGradient>
+    <radialGradient id="hl" cx=".3" cy=".15" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="o" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".25"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#o)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#hl)"/>
+  <text x="490" y="735" text-anchor="middle" font-family="SF Pro Rounded, ui-rounded, -apple-system, system-ui, sans-serif" font-weight="700" font-size="560" fill="#ffffff">u</text>
+  <path d="M 598 478 C 700 470 756 425 744 350" fill="none" stroke="#ffc93c" stroke-width="64" stroke-linecap="round"/>
+</svg>

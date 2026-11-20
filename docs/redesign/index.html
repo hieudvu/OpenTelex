@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTelex Redesign</title>
+<style>
+/* Native macOS tokens (Tahoe). Accent = system blue; on a real Mac it follows the user's accent colour. */
+:root{
+  --accent:#007aff; --accent-ink:#fff;
+  --label:rgba(0,0,0,.85); --label-2:rgba(0,0,0,.5); --label-3:rgba(0,0,0,.26);
+  --sep:rgba(0,0,0,.1);
+  --window:#f3f3f3; --sidebar:rgba(246,246,248,.72); --group:rgba(0,0,0,.035); --group-line:rgba(0,0,0,.06);
+  --control:#fff; --control-line:rgba(0,0,0,.12); --field:rgba(0,0,0,.05);
+  --menu:rgba(246,246,248,.78); --menubar:rgba(255,255,255,.55);
+  --switch-off:rgba(0,0,0,.09);
+  --wall-a:#bcd3ea; --wall-b:#e8d6c8; --wall-c:#8fb2d6;
+  --shadow-win:0 0 0 .5px rgba(0,0,0,.22),0 22px 70px rgba(0,0,0,.3);
+  --shadow-menu:0 0 0 .5px rgba(0,0,0,.18),0 12px 40px rgba(0,0,0,.24);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --accent:#0a84ff;
+  --label:rgba(255,255,255,.88); --label-2:rgba(255,255,255,.55); --label-3:rgba(255,255,255,.25);
+  --sep:rgba(255,255,255,.1);
+  --window:#1e1e1e; --sidebar:rgba(40,40,42,.72); --group:rgba(255,255,255,.045); --group-line:rgba(255,255,255,.07);
+  --control:rgba(255,255,255,.12); --control-line:rgba(255,255,255,.1); --field:rgba(255,255,255,.07);
+  --menu:rgba(40,40,42,.8); --menubar:rgba(20,20,22,.5);
+  --switch-off:rgba(255,255,255,.14);
+  --wall-a:#1d2a44; --wall-b:#3a2a2a; --wall-c:#0f1a2e;
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.16),0 22px 70px rgba(0,0,0,.6);
+  --shadow-menu:0 0 0 .5px rgba(255,255,255,.14),0 12px 40px rgba(0,0,0,.5);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --accent:#0a84ff;
+  --label:rgba(255,255,255,.88); --label-2:rgba(255,255,255,.55); --label-3:rgba(255,255,255,.25);
+  --sep:rgba(255,255,255,.1);
+  --window:#1e1e1e; --sidebar:rgba(40,40,42,.72); --group:rgba(255,255,255,.045); --group-line:rgba(255,255,255,.07);
+  --control:rgba(255,255,255,.12); --control-line:rgba(255,255,255,.1); --field:rgba(255,255,255,.07);
+  --menu:rgba(40,40,42,.8); --menubar:rgba(20,20,22,.5);
+  --switch-off:rgba(255,255,255,.14);
+  --wall-a:#1d2a44; --wall-b:#3a2a2a; --wall-c:#0f1a2e;
+  --shadow-win:0 0 0 .5px rgba(255,255,255,.16),0 22px 70px rgba(0,0,0,.6);
+  --shadow-menu:0 0 0 .5px rgba(255,255,255,.14),0 12px 40px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font:13px/1.38 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  color:var(--label); -webkit-font-smoothing:antialiased;
+  background:var(--wall-c);
+  background-image:radial-gradient(900px 600px at 80% 0%,var(--wall-b),transparent 60%),
+                   radial-gradient(1000px 800px at 0% 30%,var(--wall-a),transparent 65%);
+  background-attachment:fixed; min-height:100vh;
+}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:1px;border-radius:6px}
+.hidden{display:none!important}
+
+/* ---------- menu bar ---------- */
+.menubar{position:sticky;top:0;z-index:30;height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 18px;
+  background:var(--menubar);backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8)}
+.menubar .apps{display:flex;gap:20px;font-weight:600}
+.menubar .apps span+span{font-weight:400}
+.menubar .extras{display:flex;align-items:center;gap:6px}
+.extra{height:22px;min-width:28px;padding:0 5px;border:0;border-radius:6px;background:transparent;display:inline-grid;place-items:center;cursor:default}
+.extra[aria-expanded="true"]{background:rgba(127,127,127,.28)}
+.tmpl{display:inline-flex;align-items:center;justify-content:center;width:24px;height:18px;color:var(--label)}
+.tmpl svg,.mbar-demo svg{display:block;width:24px;height:18px}
+.tmpl.vi .m-en,.tmpl.en .m-vi{display:none}
+.clock{padding:0 6px}
+
+/* ---------- page ---------- */
+.stage{max-width:1220px;margin:0 auto;padding:22px 16px 80px}
+.toolbar-page{display:flex;justify-content:flex-end;gap:10px;margin-bottom:10px}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--field);gap:0}
+.seg button{border:0;background:transparent;padding:3px 12px;border-radius:6px;cursor:default;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--control);box-shadow:0 0 0 .5px var(--control-line),0 1px 2px rgba(0,0,0,.12)}
+
+.desk{position:relative;display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:start}
+@media (max-width:960px){.desk{grid-template-columns:1fr}}
+
+/* ---------- NSMenu (menu bar extra) ---------- */
+.nsmenu{width:286px;padding:5px;border-radius:12px;background:var(--menu);box-shadow:var(--shadow-menu);
+  backdrop-filter:blur(40px) saturate(2);-webkit-backdrop-filter:blur(40px) saturate(2);user-select:none}
+.mi{display:flex;align-items:center;gap:8px;min-height:24px;padding:3px 10px 3px 8px;border-radius:7px;cursor:default;width:100%;border:0;background:transparent;text-align:left}
+.mi .chk{width:12px;flex:none;font-size:12px;font-weight:600}
+.mi .kbd{margin-left:auto;color:var(--label-2)}
+.mi:hover,.mi:focus-visible{background:var(--accent);color:var(--accent-ink);outline:none}
+.mi:hover .kbd,.mi:focus-visible .kbd{color:inherit;opacity:.85}
+.mi .sub{color:var(--label-2);font-size:11px}
+.mi:hover .sub{color:inherit;opacity:.85}
+.mh{display:flex;align-items:center;gap:8px;padding:6px 10px 2px 8px;color:var(--label-2);font-size:11px;font-weight:600}
+.mh img,.mh .fav{width:14px;height:14px;border-radius:3px}
+.msep{height:1px;margin:5px 10px;background:var(--sep)}
+.mtop{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 6px 8px}
+.mtop b{font-size:13px}
+
+/* switch (macOS mini) */
+.sw{position:relative;width:32px;height:19px;flex:none;border:0;border-radius:999px;background:var(--switch-off);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08);cursor:default;transition:background .15s}
+.sw::after{content:"";position:absolute;top:1.5px;left:1.5px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--accent)}
+.sw[aria-checked="true"]::after{transform:translateX(13px)}
+.sw.lg{width:38px;height:22px}.sw.lg::after{width:19px;height:19px}.sw.lg[aria-checked="true"]::after{transform:translateX(16px)}
+@media (prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+
+/* ---------- Settings window ---------- */
+.window{position:relative;display:grid;grid-template-columns:232px 1fr;height:640px;border-radius:24px;background:var(--window);box-shadow:var(--shadow-win);overflow:hidden}
+@media (max-width:720px){.window{grid-template-columns:1fr;height:auto}}
+.sidebar{margin:8px 0 8px 8px;border-radius:18px;background:var(--sidebar);box-shadow:0 0 0 .5px var(--group-line);
+  backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);padding:12px 10px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+@media (max-width:720px){.sidebar{margin:8px}}
+.lights{display:flex;gap:8px;padding:2px 4px 2px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.search{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:9px;background:var(--field)}
+.search svg{flex:none;opacity:.5}
+.search input{border:0;background:transparent;outline:none;width:100%}
+.search input::placeholder{color:var(--label-3)}
+.src-list{display:flex;flex-direction:column;gap:1px}
+.src-head{color:var(--label-2);font-size:11px;font-weight:600;padding:10px 8px 3px}
+.src{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:default}
+.src[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
+.src .tag{margin-left:auto;font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--field);color:var(--label-2)}
+.src[aria-current="page"] .tag{background:rgba(255,255,255,.25);color:#fff}
+.ico{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;flex:none;color:#fff;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+.ico svg{width:14px;height:14px}
+.sb-me{margin-top:auto;display:flex;align-items:center;gap:9px;padding:6px}
+.sb-me img{width:30px;height:30px}
+.sb-me div{font-size:11px;color:var(--label-2)}
+.sb-me b{display:block;color:var(--label);font-size:12px}
+
+.content{display:flex;flex-direction:column;min-width:0}
+.titlebar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px}
+.navbtns{display:inline-flex;border-radius:99px;background:var(--field);padding:2px}
+.navbtns button{border:0;background:transparent;width:28px;height:24px;border-radius:99px;color:var(--label-2);cursor:default}
+.titlebar h1{font-size:15px;font-weight:700;margin:0}
+.scroll{flex:1;overflow:auto;padding:4px 24px 28px}
+@media (max-width:720px){.scroll{padding:4px 12px 20px}}
+.form{max-width:600px;margin:0 auto}
+
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:4px 20px 18px;gap:6px}
+.hero img{width:64px;height:64px}
+.hero h2{font-size:17px;margin:4px 0 0}
+.hero p{margin:0;color:var(--label-2);max-width:46ch}
+
+.gh{font-size:13px;font-weight:600;margin:18px 10px 6px}
+.group{border-radius:12px;background:var(--group);box-shadow:inset 0 0 0 .5px var(--group-line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:40px;padding:7px 12px;position:relative}
+.row+.row::before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:var(--sep)}
+.row .lbl{display:flex;align-items:center;gap:6px}
+.row .dsc{color:var(--label-2);font-size:11px;margin-top:1px;max-width:48ch}
+.foot{color:var(--label-2);font-size:11px;margin:6px 12px 0;max-width:60ch}
+.help{width:18px;height:18px;border-radius:50%;border:0;background:var(--control);box-shadow:0 0 0 .5px var(--control-line),0 .5px 1px rgba(0,0,0,.1);font-size:11px;font-weight:600;color:var(--label-2);cursor:default;flex:none}
+.right{display:flex;align-items:center;gap:8px}
+
+/* popup button (borderless form style) */
+.popup{position:relative;display:inline-flex;align-items:center}
+.popup select{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:2px 22px 2px 6px;border-radius:6px;cursor:default;text-align:right;color:var(--label-2)}
+.popup select:hover{background:var(--field)}
+.popup::after{content:"";position:absolute;right:6px;top:50%;width:8px;height:12px;transform:translateY(-50%);pointer-events:none;opacity:.55;
+  background:no-repeat center/8px 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.btn{border:0;border-radius:6px;padding:3px 11px;background:var(--control);box-shadow:0 0 0 .5px var(--control-line),0 .5px 1.5px rgba(0,0,0,.12);cursor:default;white-space:nowrap}
+.btn.def{background:var(--accent);color:var(--accent-ink);box-shadow:0 .5px 1.5px rgba(0,0,0,.2)}
+.shortcut{display:inline-flex;align-items:center;gap:6px;min-width:110px;justify-content:center;height:24px;padding:0 10px;border:0;border-radius:6px;background:var(--control);box-shadow:0 0 0 .5px var(--control-line),0 .5px 1.5px rgba(0,0,0,.12);cursor:default}
+.shortcut.rec{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent),0 0 0 .5px var(--accent);color:var(--label-2)}
+.status{display:inline-flex;align-items:center;gap:6px;color:var(--label-2)}
+.dot{width:8px;height:8px;border-radius:50%;background:#34c759}
+.dot.y{background:#ffcc00}
+
+/* list with +/- (NSTableView-like) */
+.list .lrow{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:6px 12px;min-height:40px;position:relative;cursor:default}
+.list .lrow+.lrow::before{content:"";position:absolute;top:0;left:44px;right:12px;height:1px;background:var(--sep)}
+.list .lrow[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.list .lrow:first-child{border-radius:12px 12px 0 0}
+.list .sec{color:var(--label-2);font-size:11px}
+.appi{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.listbar{display:flex;align-items:center;gap:2px;padding:4px 8px;border-top:1px solid var(--sep)}
+.listbar button{width:24px;height:22px;border:0;border-radius:5px;background:transparent;font-size:16px;line-height:1;cursor:default;color:var(--label-2)}
+.listbar button:hover{background:var(--field)}
+.listbar .grow{flex:1}
+.listbar input{border:0;background:var(--field);border-radius:6px;padding:2px 8px;width:180px;outline:none}
+.empty{padding:16px;text-align:center;color:var(--label-2)}
+
+/* typing test field */
+.field{min-height:56px;border-radius:8px;padding:8px 10px;background:var(--control);box-shadow:inset 0 0 0 .5px var(--control-line);font-size:17px;white-space:pre-wrap;word-break:break-word;cursor:text}
+.field:focus{outline:none;box-shadow:inset 0 0 0 .5px var(--accent),0 0 0 3px color-mix(in srgb,var(--accent) 40%,transparent)}
+.field .ph{color:var(--label-3)}
+.caret{display:inline-block;width:1.5px;height:1.1em;vertical-align:-3px;background:var(--accent);animation:blink 1.05s steps(1) infinite}
+.field:not(:focus) .caret{visibility:hidden}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.caret{animation:none}}
+.keys{color:var(--label-2);font:11px ui-monospace,Menlo,monospace}
+mark.fix{background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+
+/* icons section */
+.icons{margin-top:56px;border-radius:24px;background:var(--window);box-shadow:var(--shadow-win);padding:26px}
+.icons h2{margin:0 0 4px;font-size:17px}
+.icons > p{margin:0 0 18px;color:var(--label-2);max-width:70ch}
+.icon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.icon-card{border:0;text-align:left;border-radius:16px;padding:16px;background:var(--group);box-shadow:inset 0 0 0 .5px var(--group-line);cursor:default}
+.icon-card[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
+.icon-card .big{display:block;width:128px;height:128px;margin:0 auto 12px}
+.sizes{display:flex;align-items:end;justify-content:center;gap:12px;margin-bottom:12px}
+.icon-card b{display:block}
+.icon-card span{color:var(--label-2);font-size:12px}
+.dock{margin:20px auto 0;display:flex;gap:10px;align-items:end;justify-content:center;width:max-content;max-width:100%;padding:8px 12px;border-radius:22px;
+  background:var(--menu);box-shadow:var(--shadow-menu);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)}
+.dock img{width:52px;height:52px}
+.dock .gen{width:52px;height:52px;border-radius:12px;margin:4px}
+.mbar-demo{display:flex;gap:16px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.mbar-demo div{display:flex;align-items:center;gap:10px;height:28px;padding:0 12px;border-radius:8px}
+.mbar-demo .l{background:rgba(255,255,255,.7);color:#000}
+.mbar-demo .d{background:rgba(30,30,30,.8);color:#fff}
+.mbar-demo span{display:inline-flex}
+</style>
+</head>
+<body>
+
+<!-- ======= macOS menu bar ======= -->
+<div class="menubar">
+  <div class="apps"><span>Safari</span><span>Tệp</span><span>Sửa</span><span>Xem</span><span>Lịch sử</span></div>
+  <div class="extras">
+    <button class="extra" id="extra" aria-expanded="true" aria-label="OpenTelex"><span class="tmpl vi" id="tmpl"><span class="m-vi js-mb-vi"></span><span class="m-en js-mb-en"></span></span></button>
+    <span class="clock">Th 6 20 thg 11 09:41</span>
+  </div>
+</div>
+
+<main class="stage">
+  <div class="toolbar-page">
+    <div class="seg" role="group" aria-label="Giao diện">
+      <button data-theme-btn="auto" aria-pressed="true">Tự động</button>
+      <button data-theme-btn="light" aria-pressed="false">Sáng</button>
+      <button data-theme-btn="dark" aria-pressed="false">Tối</button>
+    </div>
+  </div>
+
+  <div class="desk">
+    <!-- ======= NSMenu ======= -->
+    <div class="nsmenu" id="menu" role="menu" aria-label="Menu OpenTelex">
+      <div class="mtop"><b id="mLang">Tiếng Việt</b><button class="sw js-vn" role="switch" aria-checked="true" aria-label="Tiếng Việt"></button></div>
+      <div class="msep"></div>
+      <div class="mh">Kiểu gõ</div>
+      <button class="mi" role="menuitemradio" data-type="simple1"><span class="chk"></span>Simple Telex</button>
+      <button class="mi" role="menuitemradio" data-type="telex"><span class="chk"></span>Telex</button>
+      <button class="mi" role="menuitemradio" data-type="simple2"><span class="chk"></span>Simple Telex 2</button>
+      <div class="msep"></div>
+      <div class="mh"><span class="appi fav" style="background:#1e88e5;font-size:8px">S</span><span id="mSite">github.com</span></div>
+      <button class="mi" role="menuitemcheckbox" id="mRemember"><span class="chk" id="mRememberChk">✓</span><span>Nhớ <span id="mRememberMode">English</span> cho trang này</span></button>
+      <button class="mi" role="menuitem" id="mFixPause"><span class="chk"></span><span>Hoàn tác sửa “lít” → “list”</span></button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem" data-goto="general"><span class="chk"></span>Cài đặt…<span class="kbd">⌘,</span></button>
+      <button class="mi" role="menuitem" data-goto="about"><span class="chk"></span>Kiểm tra cập nhật…</button>
+      <div class="msep"></div>
+      <button class="mi" role="menuitem"><span class="chk"></span>Thoát OpenTelex<span class="kbd">⌘Q</span></button>
+    </div>
+
+    <!-- ======= Settings window ======= -->
+    <section class="window" aria-label="Cài đặt OpenTelex">
+      <aside class="sidebar">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+        <label class="search"><svg width="13" height="13" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <input id="sbSearch" type="search" placeholder="Tìm kiếm" aria-label="Tìm trong cài đặt"></label>
+        <nav class="src-list" aria-label="Mục cài đặt">
+          <button class="src" data-tab="general" aria-current="page"><span class="ico" style="background:#8e8e93"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg></span>Chung</button>
+          <button class="src" data-tab="typing"><span class="ico" style="background:#007aff"><svg viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8.5" rx="1.8" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M4 7h1M7.5 7h1M11 7h1M5 10h6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></span>Kiểu gõ</button>
+          <button class="src" data-tab="fix"><span class="ico" style="background:#af52de"><svg viewBox="0 0 16 16"><path d="M8 1.8 9.3 6.2 13.8 8 9.3 9.8 8 14.2 6.7 9.8 2.2 8l4.5-1.8Z" fill="#fff"/></svg></span>Tự sửa lỗi<span class="tag">Beta</span></button>
+          <button class="src" data-tab="memory"><span class="ico" style="background:#5856d6"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M2 5.8h12" stroke="#fff" stroke-width="1.5"/><circle cx="4" cy="4.2" r=".7" fill="#fff"/></svg></span>Ứng dụng và trang web</button>
+          <button class="src" data-tab="compat"><span class="ico" style="background:#ff9500"><svg viewBox="0 0 16 16"><path d="M9.8 2.2a3.5 3.5 0 0 0-3.6 4.6L2.3 10.7a1.3 1.3 0 0 0 1.9 1.9l3.9-3.9a3.5 3.5 0 0 0 4.6-3.6l-2 2-1.9-.4-.4-1.9Z" fill="#fff"/></svg></span>Tương thích</button>
+          <div class="src-head">OpenTelex</div>
+          <button class="src" data-tab="about"><span class="ico" style="background:#8e8e93"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M8 7.2V11" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="5" r=".9" fill="#fff"/></svg></span>Giới thiệu</button>
+        </nav>
+        <div class="sb-me"><img class="js-appicon" src="icons/round3-a.svg" alt=""><div><b>OpenTelex 3.0</b>Đang gõ tiếng Việt</div></div>
+      </aside>
+
+      <div class="content">
+        <div class="titlebar">
+          <div class="navbtns" aria-hidden="true"><button>‹</button><button>›</button></div>
+          <h1 id="paneTitle">Chung</h1>
+        </div>
+        <div class="scroll">
+        <div class="form">
+
+        <!-- GENERAL -->
+        <div data-pane="general" data-title="Chung">
+          <div class="hero"><img class="js-appicon" src="icons/round3-a.svg" alt=""><h2>OpenTelex</h2><p>Bộ gõ tiếng Việt kiểu Telex, chỉ Unicode, gọn nhẹ.</p></div>
+          <div class="group">
+            <div class="row"><div class="lbl">Gõ tiếng Việt</div><button class="sw js-vn" role="switch" aria-checked="true" aria-label="Gõ tiếng Việt"></button></div>
+            <div class="row"><div><div class="lbl">Phím chuyển Việt/Anh</div><div class="dsc">Có thể chỉ dùng phím bổ trợ, ví dụ ⌃⇧.</div></div>
+              <button class="shortcut" id="hotkey" aria-label="Ghi phím tắt">⌃⇧</button></div>
+            <div class="row"><div class="lbl">Phát âm thanh khi chuyển</div><button class="sw" role="switch" aria-checked="false" aria-label="Âm thanh"></button></div>
+            <div class="row"><div class="lbl">Biểu tượng trên thanh menu</div>
+              <span class="popup"><select aria-label="Biểu tượng"><option>Vi / En</option><option>Chỉ khi gõ tiếng Việt</option><option>Ẩn</option></select></span></div>
+          </div>
+
+          <div class="gh">Khởi động</div>
+          <div class="group">
+            <div class="row"><div class="lbl">Mở khi đăng nhập</div><button class="sw" role="switch" aria-checked="true" aria-label="Mở khi đăng nhập"></button></div>
+            <div class="row"><div class="lbl">Tự động kiểm tra bản cập nhật</div><button class="sw" role="switch" aria-checked="true" aria-label="Tự động kiểm tra"></button></div>
+          </div>
+
+          <div class="gh">Quyền</div>
+          <div class="group">
+            <div class="row"><div><div class="lbl">Trợ năng</div><div class="dsc">Cần để đọc phím và gõ chữ vào mọi ứng dụng.</div></div><span class="status"><span class="dot"></span>Đã bật</span></div>
+            <div class="row"><div><div class="lbl">Tự động hoá trình duyệt</div><div class="dsc">Chỉ cần khi trình duyệt không cho đọc địa chỉ trang qua Trợ năng.</div></div><button class="btn">Mở Cài đặt hệ thống…</button></div>
+          </div>
+          <p class="foot" id="secureNote">Khi một ứng dụng bật Nhập bảo mật (ví dụ ô mật khẩu), macOS chặn mọi bộ gõ. OpenTelex sẽ hiện tên ứng dụng đó ở đây.</p>
+        </div>
+
+        <!-- TYPING -->
+        <div data-pane="typing" data-title="Kiểu gõ" class="hidden">
+          <div class="group">
+            <div class="row"><div><div class="lbl">Kiểu gõ</div><div class="dsc" id="typeDesc"></div></div>
+              <span class="popup"><select id="typeSel" aria-label="Kiểu gõ"><option value="simple1">Simple Telex</option><option value="telex">Telex</option><option value="simple2">Simple Telex 2</option></select></span></div>
+            <div class="row"><div><div class="lbl">Vị trí dấu</div></div>
+              <span class="popup"><select id="orthoSel" aria-label="Vị trí dấu"><option value="new">hoà, thuý (mới)</option><option value="old">hòa, thúy (cũ)</option></select></span></div>
+          </div>
+
+          <div class="gh">Chính tả</div>
+          <div class="group">
+            <div class="row"><div><div class="lbl">Chỉ bỏ dấu cho âm tiết tiếng Việt hợp lệ</div><div class="dsc">“text” không thành “tẽt”, “class” không thành “clá”.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Kiểm tra chính tả"></button></div>
+            <div class="row"><div class="lbl">Cho phép phụ âm z, f, w, j</div><button class="sw" role="switch" aria-checked="false" aria-label="z f w j"></button></div>
+            <div class="row"><div><div class="lbl">Gõ nhanh phụ âm</div><div class="dsc">cc → ch, gg → gi, kk → kh, nn → ng, qq → qu, pp → ph, tt → th</div></div><button class="sw" role="switch" aria-checked="false" aria-label="Gõ nhanh"></button></div>
+          </div>
+
+          <div class="gh">Gõ thử</div>
+          <div class="group" style="padding:12px">
+            <div class="field" id="play" tabindex="0" role="textbox" aria-label="Ô gõ thử"></div>
+            <div class="row" style="padding:8px 0 0;min-height:0"><span class="keys" id="playKeys">Phím đã gõ: —</span><button class="btn" id="playClear">Xoá</button></div>
+          </div>
+        </div>
+
+        <!-- AUTO-FIX -->
+        <div data-pane="fix" data-title="Tự sửa lỗi" class="hidden">
+          <div class="hero"><span class="ico" style="background:#af52de;width:52px;height:52px;border-radius:13px"><svg viewBox="0 0 16 16" style="width:28px;height:28px"><path d="M8 1.8 9.3 6.2 13.8 8 9.3 9.8 8 14.2 6.7 9.8 2.2 8l4.5-1.8Z" fill="#fff"/></svg></span>
+            <h2>Tự sửa lỗi</h2><p>Sửa lỗi gõ Telex và giữ nguyên từ tiếng Anh khi bạn gõ lẫn Việt–Anh. Không tự chuyển chế độ gõ.</p></div>
+          <div class="group">
+            <div class="row"><div><div class="lbl">Telex dễ tính</div><div class="dsc">Hiểu đúng khi bạn gõ sai thứ tự hoặc thiếu phím: “tiengs” → “tiếng”, “nguwoif” → “người”. Sửa ngay lúc gõ.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Telex dễ tính"></button></div>
+            <div class="row"><div><div class="lbl">Giữ nguyên từ tiếng Anh</div><div class="dsc">“deploy”, “review”, “of”, “this” giữa câu tiếng Việt không bị bỏ dấu.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Giữ nguyên từ tiếng Anh"></button></div>
+            <div class="row"><div><div class="lbl">Học từ cách bạn gõ</div><div class="dsc">Gõ đúp phím dấu (“off” → “of”) vài lần, OpenTelex sẽ nhớ giữ nguyên từ đó.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Học từ cách bạn gõ"></button></div>
+          </div>
+
+          <div class="gh">Thử nghiệm</div>
+          <div class="group">
+            <div class="row"><div><div class="lbl">Đoán từ khi gõ thiếu dấu</div><div class="dsc">Khi bấm space, chọn từ hợp ngữ cảnh: “truongf” → “trường”. Bấm ⌫ hai lần ngay sau đó để trả lại như đã gõ.</div></div><button class="sw" role="switch" aria-checked="false" aria-label="Đoán từ khi gõ thiếu dấu"></button></div>
+          </div>
+          <p class="foot">Không sửa trong Terminal và trình soạn code, không sửa tên riêng, chữ viết hoa hay từ có chữ số. Những gì đã học chỉ lưu trên máy này, chỉ là từng từ, không lưu câu bạn gõ.</p>
+
+          <div class="gh">Đã học</div>
+          <div class="group list" id="learned"></div>
+        </div>
+
+        <!-- MEMORY -->
+        <div data-pane="memory" data-title="Ứng dụng và trang web" class="hidden">
+          <div class="group">
+            <div class="row"><div><div class="lbl">Nhớ chế độ gõ theo ứng dụng</div><div class="dsc">Khi bạn chuyển Việt/Anh, OpenTelex nhớ lại cho ứng dụng đang mở.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Theo ứng dụng"></button></div>
+            <div class="row"><div><div class="lbl">Nhớ theo trang web</div><div class="dsc">Safari, Chrome, Arc, Edge, Brave. Firefox chỉ nhớ theo ứng dụng.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Theo trang web"></button></div>
+          </div>
+
+          <div class="gh">Đã nhớ</div>
+          <div class="group list">
+            <div id="rules"></div>
+            <div class="listbar"><button aria-label="Thêm">+</button><button id="ruleDel" aria-label="Xoá mục đã chọn">−</button><span class="grow"></span><input id="ruleFilter" type="search" placeholder="Lọc" aria-label="Lọc"></div>
+          </div>
+
+          <div class="gh">Không bao giờ gõ tiếng Việt</div>
+          <div class="group list">
+            <div class="lrow"><span class="appi" style="background:#d9342b">R</span><div>Windows App<div class="sec">Remote desktop</div></div><span></span></div>
+            <div class="lrow"><span class="appi" style="background:#444">P</span><div>Parallels Desktop</div><span></span></div>
+            <div class="listbar"><button aria-label="Thêm">+</button><button aria-label="Xoá">−</button></div>
+          </div>
+          <p class="foot">Trong các ứng dụng này mọi phím đi qua nguyên vẹn.</p>
+        </div>
+
+        <!-- COMPAT -->
+        <div data-pane="compat" data-title="Tương thích" class="hidden">
+          <div class="group">
+            <div class="row"><div><div class="lbl">Sửa lỗi gợi ý trên thanh địa chỉ</div><div class="dsc">Ngăn Safari, Chrome và Spotlight tự điền làm mất hoặc lặp chữ.</div></div><button class="sw" role="switch" aria-checked="true" aria-label="Sửa lỗi gợi ý"></button></div>
+            <div class="row"><div><div class="lbl">Theo vị trí phím</div><div class="dsc">Dùng khi bố cục bàn phím là Dvorak hoặc Colemak.</div></div><button class="sw" role="switch" aria-checked="false" aria-label="Theo vị trí phím"></button></div>
+            <div class="row"><div class="lbl">Tắt khi dùng bộ gõ khác của macOS</div><button class="sw" role="switch" aria-checked="true" aria-label="Tắt khi dùng bộ gõ khác"></button></div>
+          </div>
+
+          <div class="gh">Cách gửi chữ theo ứng dụng</div>
+          <div class="group">
+            <div class="row"><div class="lbl"><span class="appi" style="background:#1e88e5">S</span>Safari</div><span class="popup"><select aria-label="Safari"><option>Tự động</option><option>Gửi từng phím</option><option>Chọn rồi gõ đè</option><option>Ghi trực tiếp (Trợ năng)</option></select></span></div>
+            <div class="row"><div class="lbl"><span class="appi" style="background:#0078d4">C</span>Visual Studio Code</div><span class="popup"><select aria-label="VS Code"><option>Tự động</option><option selected>Gửi từng phím</option><option>Chọn rồi gõ đè</option><option>Ghi trực tiếp (Trợ năng)</option></select></span></div>
+            <div class="row"><div class="lbl" style="color:var(--label-2)">Thêm ứng dụng khi một ứng dụng gõ bị lỗi</div><button class="btn">Thêm…</button></div>
+          </div>
+          <p class="foot">“Tự động” chọn cách gửi dựa trên ứng dụng và loại ô đang nhập, và đã gồm sẵn Spotlight, thanh địa chỉ trình duyệt, Terminal và các ứng dụng Electron.</p>
+        </div>
+
+        <!-- ABOUT -->
+        <div data-pane="about" data-title="Giới thiệu" class="hidden">
+          <div class="hero"><img class="js-appicon" src="icons/round3-a.svg" alt="" style="width:96px;height:96px"><h2>OpenTelex</h2><p>Phiên bản 3.0.0 (60)</p></div>
+          <div class="group">
+            <div class="row"><div><div class="lbl" id="updTitle">OpenTelex đã được cập nhật</div><div class="dsc" id="updSub">Kiểm tra lần cuối hôm nay lúc 09:12</div></div><button class="btn" id="updBtn">Kiểm tra cập nhật</button></div>
+            <div class="row"><div class="lbl">Kênh cập nhật</div><span class="popup"><select aria-label="Kênh"><option>Ổn định</option><option>Beta</option></select></span></div>
+          </div>
+          <div class="gh">Thông tin</div>
+          <div class="group">
+            <div class="row"><div class="lbl">Mã nguồn</div><span style="color:var(--accent)">github.com/hieudvu/OpenTelex</span></div>
+            <div class="row"><div class="lbl">Ghi chú phát hành</div><span style="color:var(--accent)">Xem trên GitHub</span></div>
+            <div class="row"><div class="lbl">Giấy phép</div><span style="color:var(--label-2)">GPL-3.0, dựa trên OpenKey của Mai Vũ Tuyên</span></div>
+          </div>
+        </div>
+
+        </div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======= Icon options ======= -->
+  <section class="icons" aria-labelledby="icTitle">
+    <h2 id="icTitle">Biểu tượng ứng dụng</h2>
+    <p>Vòng 3: ba bản lai giữa Gạch và Mũ, kèm hai bản vòng 2 để so sánh. Không còn nền tím. Tất cả vẽ bằng path (không phụ thuộc phông chữ). Chọn một để áp vào toàn bộ bản mô phỏng phía trên, kể cả biểu tượng thanh menu. Bản cuối sẽ dựng lại bằng Icon Composer để có lớp kính và chế độ tối/tint của macOS 26.</p>
+    <div class="icon-grid" role="group" aria-label="Chọn biểu tượng">
+      <button class="icon-card" data-icon="icons/round3-a.svg" aria-pressed="true">
+        <img class="big" src="icons/round3-a.svg" alt="">
+        <div class="sizes"><img src="icons/round3-a.svg" width="64" alt=""><img src="icons/round3-a.svg" width="32" alt=""><img src="icons/round3-a.svg" width="16" alt=""></div>
+        <b>Mũ nổi (đã chọn)</b><span>Nền ngà và chữ mực của Gạch, chữ ô của Mũ. Dấu mũ vàng đặt hơi lệch, chỉ nhô lên nhẹ: viền mỏng, bóng đổ ngắn và mềm.</span>
+      </button>
+      <button class="icon-card" data-icon="icons/round3-b.svg" aria-pressed="false">
+        <img class="big" src="icons/round3-b.svg" alt="">
+        <div class="sizes"><img src="icons/round3-b.svg" width="64" alt=""><img src="icons/round3-b.svg" width="32" alt=""><img src="icons/round3-b.svg" width="16" alt=""></div>
+        <b>Gạch lệch</b><span>Chữ đ của Gạch trên nền vàng nắng. Gạch ngang đỏ vẫn là khối nổi nhưng đặt nghiêng như chiếc mũ của Mũ.</span>
+      </button>
+      <button class="icon-card" data-icon="icons/round3-c.svg" aria-pressed="false">
+        <img class="big" src="icons/round3-c.svg" alt="">
+        <div class="sizes"><img src="icons/round3-c.svg" width="64" alt=""><img src="icons/round3-c.svg" width="32" alt=""><img src="icons/round3-c.svg" width="16" alt=""></div>
+        <b>Mũ đỏ</b><span>Chữ ô mực trên nền vàng nắng, mũ là khối đỏ của Gạch. Tương phản mạnh nhất ở cỡ 16 px.</span>
+      </button>
+      <button class="icon-card" data-icon="icons/round2-b2.svg" aria-pressed="false">
+        <img class="big" src="icons/round2-b2.svg" alt="">
+        <div class="sizes"><img src="icons/round2-b2.svg" width="64" alt=""><img src="icons/round2-b2.svg" width="32" alt=""><img src="icons/round2-b2.svg" width="16" alt=""></div>
+        <b>Gạch (vòng 2)</b><span>Để so sánh: chữ đ mực trên nền ngà, gạch ngang đỏ nổi.</span>
+      </button>
+      <button class="icon-card" data-icon="icons/round3-c2.svg" aria-pressed="false">
+        <img class="big" src="icons/round3-c2.svg" alt="">
+        <div class="sizes"><img src="icons/round3-c2.svg" width="64" alt=""><img src="icons/round3-c2.svg" width="32" alt=""><img src="icons/round3-c2.svg" width="16" alt=""></div>
+        <b>Mũ (vòng 2, đổi màu)</b><span>Để so sánh: bản Mũ cũ, đổi nền tím sang xanh ngọc để không giống Vikey.</span>
+      </button>
+    </div>
+    <div class="dock" aria-label="Xem trong Dock">
+      <span class="gen" style="background:linear-gradient(#5ac8fa,#007aff)"></span>
+      <span class="gen" style="background:linear-gradient(#a2a2a7,#636366)"></span>
+      <img class="js-appicon" src="icons/round3-a.svg" alt="OpenTelex">
+      <span class="gen" style="background:linear-gradient(#34c759,#248a3d)"></span>
+      <span class="gen" style="background:linear-gradient(#ff9f0a,#ff6b00)"></span>
+    </div>
+    <div class="mbar-demo" aria-label="Biểu tượng thanh menu">
+      <div class="l"><span class="js-mb-vi" title="Tiếng Việt"></span><span class="js-mb-en" title="English"></span></div>
+      <div class="d"><span class="js-mb-vi" title="Tiếng Việt"></span><span class="js-mb-en" title="English"></span></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const state = { vn: true, type: 'simple1', ortho: 'new' };
+  const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+  /* theme */
+  const setTheme = t => {
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+    $$('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === t)));
+    store.set('otx-theme', t);
+  };
+  setTheme(store.get('otx-theme', 'auto'));
+  $$('[data-theme-btn]').forEach(b => b.onclick = () => setTheme(b.dataset.themeBtn));
+
+  /* icon choice */
+  /* menu-bar template icon: always Vi / En (same shapes as assets/app-icon/Assets.xcassets/MenuBar{Vi,En}), inlined so it follows currentColor */
+  const VIEN = { vi: "<svg aria-hidden=\"true\" viewBox=\"0 0 24 18\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M4.6 2H19.4A3.6 3.6 0 0 1 23 5.6V12.4A3.6 3.6 0 0 1 19.4 16H4.6A3.6 3.6 0 0 1 1 12.4V5.6A3.6 3.6 0 0 1 4.6 2ZM7.28 5H9.03L10.62 10.7L12.23 5H13.98L11.53 13H9.73ZM15.08 5H16.73V6.6H15.08ZM15.08 7.5H16.73V13H15.08Z\"/></svg>", en: "<svg aria-hidden=\"true\" viewBox=\"0 0 24 18\"><rect x=\"1.7\" y=\"2.7\" width=\"20.6\" height=\"12.6\" rx=\"2.9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"/><path fill=\"currentColor\" d=\"M6.05 5H11.15V6.45H7.75V8.3H10.75V9.7H7.75V11.55H11.25V13H6.05ZM12.25 13V7.4H13.80V8.2C14.25 7.55 14.95 7.25 15.75 7.25C17.15 7.25 17.95 8.1 17.95 9.6V13H16.35V9.95C16.35 9.1 15.95 8.7 15.30 8.7C14.55 8.7 13.85 9.2 13.85 10.1V13Z\"/></svg>" };
+  const MB = new Proxy({}, { get: () => VIEN });
+  const DEFAULT_ICON = 'icons/round3-a.svg';
+  const setIcon = src => {
+    const k = (/(round3-(?:a|b|c2|c)|round2-b2)\.svg$/.exec(src) || [])[1];
+    if (!k) return setIcon(DEFAULT_ICON);
+    $$('.js-mb-vi').forEach(e => e.innerHTML = MB[k].vi);
+    $$('.js-mb-en').forEach(e => e.innerHTML = MB[k].en);
+    $$('.js-appicon').forEach(i => i.src = src);
+    $$('[data-icon]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.icon === src)));
+    store.set('otx-icon', src);
+  };
+  setIcon(store.get('otx-icon', DEFAULT_ICON));
+  $$('[data-icon]').forEach(b => b.onclick = () => setIcon(b.dataset.icon));
+
+  /* switches */
+  $$('.sw').forEach(sw => sw.onclick = () => {
+    if (sw.classList.contains('js-vn')) { state.vn = !state.vn; render(); return; }
+    sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'));
+  });
+
+  /* panes */
+  const go = tab => {
+    $$('.src').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+    $$('[data-pane]').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== tab));
+    $('#paneTitle').textContent = $(`[data-pane="${tab}"]`).dataset.title;
+    $('.scroll').scrollTop = 0;
+  };
+  $$('.src').forEach(b => b.onclick = () => go(b.dataset.tab));
+  $$('[data-goto]').forEach(b => b.onclick = () => go(b.dataset.goto));
+  $('#sbSearch').oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('.src').forEach(b => {
+      const pane = $(`[data-pane="${b.dataset.tab}"]`);
+      b.classList.toggle('hidden', !!q && !pane.textContent.toLowerCase().includes(q) && !b.textContent.toLowerCase().includes(q));
+    });
+  };
+
+  /* menu extra open/close */
+  $('#extra').onclick = e => {
+    const open = e.currentTarget.getAttribute('aria-expanded') === 'true';
+    e.currentTarget.setAttribute('aria-expanded', String(!open));
+    $('#menu').style.visibility = open ? 'hidden' : 'visible';
+  };
+
+  /* typing type */
+  const DESC = {
+    simple1: 'w chỉ thêm móc khi đứng sau a, o, u. Gõ “www”, “wifi” không bị đổi.',
+    telex: 'Đầy đủ: w đứng riêng thành ư, [ và ] thành ơ và ư.',
+    simple2: 'Như Telex nhưng [ và ] giữ nguyên.'
+  };
+  $$('[data-type]').forEach(b => b.onclick = () => { state.type = b.dataset.type; render(); });
+  $('#typeSel').onchange = e => { state.type = e.target.value; render(); };
+  $('#orthoSel').onchange = e => { state.ortho = e.target.value; render(); };
+
+  /* shortcut recorder */
+  const hk = $('#hotkey');
+  hk.onclick = () => { hk.classList.add('rec'); hk.textContent = 'Nhấn phím tắt'; };
+  hk.onkeydown = e => {
+    if (!hk.classList.contains('rec')) return;
+    e.preventDefault();
+    if (e.key === 'Escape') { hk.classList.remove('rec'); hk.textContent = '⌃⇧'; return; }
+    const m = (e.ctrlKey ? '⌃' : '') + (e.altKey ? '⌥' : '') + (e.shiftKey ? '⇧' : '') + (e.metaKey ? '⌘' : '');
+    const mod = ['Control', 'Alt', 'Shift', 'Meta'].includes(e.key);
+    if (mod && m.length < 2) return;
+    hk.textContent = m + (mod ? '' : (e.key === ' ' ? 'Space' : e.key.toUpperCase()));
+    hk.classList.remove('rec');
+  };
+
+  /* remembered apps & sites */
+  const rules = [
+    { app: 'Safari', host: 'github.com', vn: false, c: '#1e88e5', i: 'S' },
+    { app: 'Safari', host: 'vnexpress.net', vn: true, c: '#1e88e5', i: 'S' },
+    { app: 'Chrome', host: 'console.cloud.google.com', vn: false, c: '#34a853', i: 'C' },
+    { app: 'Arc', host: 'facebook.com', vn: true, c: '#e8505b', i: 'A' },
+    { app: 'Tin nhắn', host: '', vn: true, c: '#30d158', i: 'T' },
+    { app: 'Zalo', host: '', vn: true, c: '#0068ff', i: 'Z' },
+    { app: 'Terminal', host: '', vn: false, c: '#333', i: '>' },
+    { app: 'Visual Studio Code', host: '', vn: false, c: '#0078d4', i: 'C' },
+  ];
+  let sel = -1;
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const renderRules = () => {
+    const q = $('#ruleFilter').value.trim().toLowerCase();
+    const items = rules.map((r, i) => ({ r, i })).filter(({ r }) => !q || (r.app + ' ' + r.host).toLowerCase().includes(q));
+    $('#rules').innerHTML = items.length ? items.map(({ r, i }) => `
+      <div class="lrow" data-i="${i}" aria-selected="${i === sel}">
+        <span class="appi" style="background:${r.c}">${r.i}</span>
+        <div>${esc(r.host || r.app)}<div class="sec">${r.host ? esc(r.app) : 'Cả ứng dụng'}</div></div>
+        <span class="popup"><select data-i="${i}" aria-label="Chế độ cho ${esc(r.host || r.app)}">
+          <option value="1" ${r.vn ? 'selected' : ''}>Tiếng Việt</option><option value="0" ${r.vn ? '' : 'selected'}>English</option></select></span>
+      </div>`).join('') : `<div class="empty">Không có mục nào khớp “${esc(q)}”.</div>`;
+  };
+  $('#rules').onclick = e => { const r = e.target.closest('.lrow'); if (r && e.target.tagName !== 'SELECT') { sel = +r.dataset.i; renderRules(); } };
+  $('#rules').onchange = e => { rules[+e.target.dataset.i].vn = e.target.value === '1'; renderMenuSite(); };
+  $('#ruleDel').onclick = () => { if (sel > -1) { rules.splice(sel, 1); sel = -1; renderRules(); renderMenuSite(); } };
+  $('#ruleFilter').oninput = renderRules;
+
+  const siteRule = () => rules.find(r => r.app === 'Safari' && r.host === 'github.com');
+  const renderMenuSite = () => {
+    const r = siteRule();
+    $('#mRememberChk').textContent = r ? '✓' : '';
+    $('#mRememberMode').textContent = r ? (r.vn ? 'Tiếng Việt' : 'English') : (state.vn ? 'Tiếng Việt' : 'English');
+  };
+  $('#mRemember').onclick = () => {
+    const r = siteRule();
+    if (r) rules.splice(rules.indexOf(r), 1);
+    else rules.unshift({ app: 'Safari', host: 'github.com', vn: state.vn, c: '#1e88e5', i: 'S' });
+    renderRules(); renderMenuSite();
+  };
+
+  /* learned words */
+  const learned = [
+    { w: 'of', note: 'Giữ tiếng Anh. Bạn đã gõ “off” 3 lần' },
+    { w: 'this', note: 'Giữ tiếng Anh. Bạn đã gõ “thiss” 2 lần' },
+    { w: 'list', note: 'Giữ tiếng Anh. Bạn đã hoàn tác “lít” 2 lần' },
+    { w: 'truongf → trường', note: 'Bạn chọn “trường”, không phải “tuồng”' },
+  ];
+  const renderLearned = () => {
+    $('#learned').innerHTML = learned.map((l, i) => `
+      <div class="lrow"><span class="appi" style="background:#af52de">${i < 3 ? 'A' : 'V'}</span><div>${esc(l.w)}<div class="sec">${esc(l.note)}</div></div>
+      <button class="btn" data-forget="${i}">Quên</button></div>`).join('') + `<div class="listbar"><span class="grow"></span><button class="btn" style="width:auto;font-size:13px" id="forgetAll">Xoá tất cả…</button></div>`;
+  };
+  $('#learned').onclick = e => {
+    if (e.target.dataset.forget) { learned.splice(+e.target.dataset.forget, 1); renderLearned(); }
+    if (e.target.id === 'forgetAll') { learned.length = 0; renderLearned(); }
+  };
+
+  /* update */
+  $('#updBtn').onclick = () => {
+    $('#updTitle').textContent = 'Đang kiểm tra…';
+    setTimeout(() => { $('#updTitle').textContent = 'OpenTelex đã được cập nhật'; $('#updSub').textContent = 'Kiểm tra lần cuối vừa xong'; }, 900);
+  };
+
+  /* ---------- tiny Telex demo engine (illustration only, not the real engine) ---------- */
+  const TONE = { s: '́', f: '̀', r: '̉', x: '̃', j: '̣' };
+  const MOD = { '^': '̂', '(': '̆', '+': '̛' };
+  const VOW = 'aeiouy';
+  const ENGLISH = new Set(['deploy','review','commit','push','merge','test','text','class','file','code','meeting','team','bug','fix','release','design','okay','ok','check','update','sync']);
+  function word(keys, type, ortho) {
+    if (/^[fjz]/i.test(keys) || (type === 'simple1' && /^w/i.test(keys))) return keys;
+    let ch = []; let tone = '';
+    const isV = c => VOW.includes(c.b);
+    const vowelIdx = () => ch.map((c, i) => isV(c) ? i : -1).filter(i => i > -1);
+    for (const raw of keys) {
+      const k = raw.toLowerCase(), up = raw !== k;
+      const vs = vowelIdx();
+      if (k in TONE || k === 'z') {
+        if (vs.length) {
+          if (k === 'z') { if (tone) { tone = ''; continue; } }
+          else if (tone === k) { tone = ''; ch.push({ b: k, m: '', up }); continue; }
+          else { tone = k; continue; }
+        }
+        ch.push({ b: k, m: '', up }); continue;
+      }
+      if ('aeo'.includes(k)) {
+        const i = [...vs].reverse().find(i => ch[i].b === k);
+        if (i !== undefined && i >= ch.length - 2) {
+          const c = ch[i];
+          if (c.m === '^') { c.m = ''; ch.push({ b: k, m: '', up }); continue; }
+          if (c.m === '') { c.m = '^'; continue; }
+        }
+        ch.push({ b: k, m: '', up }); continue;
+      }
+      if (k === 'd' && ch.length && ch[0].b === 'd' && !ch[0].m) { ch[0].m = 'đ'; continue; }
+      if (k === 'w') {
+        const uo = vs.find((i, n) => ch[i].b === 'u' && vs[n + 1] === i + 1 && ch[i + 1].b === 'o');
+        if (uo !== undefined && !(ch[uo].m === '+' && ch[uo + 1].m === '+')) { ch[uo].m = '+'; ch[uo + 1].m = '+'; continue; }
+        const t = [...vs].reverse().find(i => 'aou'.includes(ch[i].b));
+        if (t !== undefined) {
+          if (ch[t].m === '(' || ch[t].m === '+') { vs.forEach(i => { if (ch[i].m === '(' || ch[i].m === '+') ch[i].m = ''; }); ch.push({ b: 'w', m: '', up }); continue; }
+          ch[t].m = ch[t].b === 'a' ? '(' : '+'; continue;
+        }
+        if (type !== 'simple1' && (ch.length === 0 || !isV(ch[ch.length - 1]))) { ch.push({ b: 'u', m: '+', up }); continue; }
+        ch.push({ b: 'w', m: '', up }); continue;
+      }
+      ch.push({ b: k, m: '', up });
+    }
+    if (tone) {
+      let vs = vowelIdx();
+      if (vs.length > 1 && ch[0].b === 'q' && ch[vs[0]].b === 'u') vs = vs.slice(1);
+      if (vs.length > 1 && ch[0].b === 'g' && ch[vs[0]].b === 'i' && vs[0] === 1) vs = vs.slice(1);
+      let at = -1;
+      const modded = vs.filter(i => ch[i].m && ch[i].m !== 'đ');
+      if (modded.length) at = modded[modded.length - 1];
+      else if (vs.length === 1) at = vs[0];
+      else if (vs.length) {
+        const end = vs[vs.length - 1] === ch.length - 1;
+        const pair = vs.slice(-2).map(i => ch[i].b).join('');
+        if (vs.length >= 3) at = vs[1];
+        else if (!end) at = vs[vs.length - 1];
+        else if (ortho === 'new' && ['oa', 'oe', 'uy'].includes(pair)) at = vs[vs.length - 1];
+        else at = vs[vs.length - 2];
+      }
+      if (at > -1) ch[at].t = TONE[tone];
+    }
+    return ch.map(c => {
+      const s = (c.m === 'đ' ? 'đ' : c.b + (MOD[c.m] || '') + (c.t || '')).normalize('NFC');
+      return c.up ? s.toUpperCase() : s;
+    }).join('');
+  }
+  let raw = '';
+  const renderPlay = () => {
+    const out = !state.vn ? esc(raw) : raw.replace(/[A-Za-z\[\]]+/g, w => {
+      if (ENGLISH.has(w.toLowerCase())) return `<mark class="fix" title="Giữ nguyên từ tiếng Anh">${esc(w)}</mark>`;
+      if (state.type === 'telex') w = w.replace(/\[/g, 'ow').replace(/\]/g, 'uw');
+      return esc(word(w, state.type, state.ortho));
+    });
+    $('#play').innerHTML = (raw ? out : '<span class="ph">Thử: tieengs vieejt, dduwowngf, deploy cais nayf</span>') + '<span class="caret"></span>';
+    $('#playKeys').textContent = 'Phím đã gõ: ' + (raw || '—');
+  };
+  $('#play').onkeydown = e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Backspace') raw = raw.slice(0, -1);
+    else if (e.key.length === 1) raw += e.key;
+    else return;
+    e.preventDefault(); renderPlay();
+  };
+  $('#playClear').onclick = () => { raw = ''; renderPlay(); };
+
+  function render() {
+    $('#mLang').textContent = state.vn ? 'Tiếng Việt' : 'English';
+    $$('.js-vn').forEach(s => s.setAttribute('aria-checked', String(state.vn)));
+    $('#tmpl').className = 'tmpl ' + (state.vn ? 'vi' : 'en');
+    $$('.mi[data-type]').forEach(b => { b.querySelector('.chk').textContent = b.dataset.type === state.type ? '✓' : ''; b.setAttribute('aria-checked', String(b.dataset.type === state.type)); });
+    $('#typeSel').value = state.type; $('#orthoSel').value = state.ortho;
+    $('#typeDesc').textContent = DESC[state.type];
+    renderMenuSite(); renderPlay();
+  }
+  renderRules(); renderLearned(); render();
+})();
+</script>
+</body>
+</html>

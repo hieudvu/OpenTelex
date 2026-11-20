@@ -1,0 +1,162 @@
+# OpenTelex — Tự sửa lỗi và tự học (thiết kế v2)
+
+Viết lại theo `docs/AUTOCORRECT-REVIEW.md`. Mục tiêu: sửa lỗi gõ Telex, giữ nguyên từ tiếng Anh khi gõ lẫn Việt–Anh, **không** tự chuyển chế độ gõ, học từ người dùng, mọi thứ ở trên máy.
+
+Nguyên tắc số một: **sửa nhầm một từ tiếng Anh tệ hơn bỏ sót mười lỗi Telex.** Cùng một chuỗi phím phải luôn ra cùng một kết quả (trừ khi người dùng đã dạy khác, và điều đó hiện trong danh sách).
+
+## 0. Engine cũ đang làm gì (mốc so sánh)
+
+- Kiểm tra chính tả trong lúc gõ (`checkSpelling` → `tempDisableKey`): âm tiết không hợp lệ thì ngừng bỏ dấu.
+- Hết từ mà âm tiết không hợp lệ thì trả lại phím gốc (`checkRestoreIfWrongSpelling`, `Engine.cpp:1204`, gọi ở `:1339`, `:1396`). Nhờ vậy `user`, `review`, `deploy` đã ổn.
+- Vấn đề tiếng Anh còn lại **chỉ** là những từ gõ ra một âm tiết tiếng Việt hợp lệ.
+
+Mọi chỉ số dưới đây là chênh lệch so với engine cũ, đo bằng differential test (mục 5).
+
+## 1. Ba loại lỗi
+
+| Loại | Ví dụ | Xử lý ở đâu | Mặc định |
+|---|---|---|---|
+| **A. Chỉ có một cách sửa** | `tiengs`→tiếng, `nguwoif`→người, `uow`/`uwo`, dấu gõ trước phụ âm cuối, thứ tự phím khác nhau | Ngay trong parser Telex, từng phím | **Bật** |
+| **B. Nhiều cách sửa** | `tuongf`→tuồng/tường, `lons`→lốn/lớn | Khi bấm space, chọn bằng bigram âm tiết | Tắt (Beta) |
+| **C. Gõ trượt phím kề** | `nguoo` thay vì `nguoi` | Chỉ gợi ý, không bao giờ tự sửa | Chưa làm |
+
+Loại A làm ngay lúc gõ nên không nhấp nháy, không phải xoá rồi gõ lại, không cần hoàn tác. Với người dùng nó chỉ là "Telex dễ tính hơn", không phải autocorrect.
+
+Bỏ khỏi phạm vi: lỗi vùng miền (d/gi, s/x, n/l). Đó là lỗi chính tả, không phải lỗi gõ phím.
+
+## 2. Bảng va chạm Anh–Việt (collision atlas)
+
+Không gian đầu vào là hữu hạn nên **kiểm tra hết**, không ước lượng thống kê.
+
+- Ước tính sơ bộ (mô hình Telex đơn giản hoá, cần đo lại bằng engine thật): khoảng 214 trong 10k từ tiếng Anh phổ biến nhất gõ ra một âm tiết Việt *khác* hợp lệ, 15 từ trong top 100: `of→ò, is→í, if→ì, this→thí, has→há, now→nơ, how→hơ, her→hẻ, list→lít, most→mót, car→cả, max→mã, mix→mĩ, tax→tã`. Khoảng 353 từ khác (`the, can, to, do, me`) ra y hệt nên không cần quyết định gì.
+- Mỗi luật "dễ tính" mới tạo va chạm mới. Ví dụ luật tự thêm mũ: ~1.400 mẫu phím có một kết quả duy nhất, ~160 mơ hồ, và làm hỏng `use→uế`, `says→sấy`, `sue→suê` (hôm nay vẫn đúng). Vì vậy **mỗi luật phải kèm báo cáo va chạm** trước khi merge.
+
+**Thứ tự quyết định khi hết từ:**
+1. Là tiếng Việt hợp lệ như đã gõ → giữ.
+2. Phím gốc là một từ tiếng Anh → giữ phím gốc.
+3. Có bản sửa tiếng Việt (loại A, hoặc B nếu bật) → dùng bản sửa.
+4. Còn lại → trả phím gốc (như engine cũ).
+
+**Mặc định cho từ va chạm:** giữ tiếng Việt (`max→mã`, `car→cả` là đúng hợp đồng Telex). Chỉ một danh sách nhỏ được chọn tay mặc định giữ tiếng Anh (`of, if, is, this`…). Phần còn lại học theo người dùng (mục 4).
+
+**Hai bộ âm tiết:**
+- *Bộ rộng*, sinh từ luật (phụ âm đầu × vần × dấu): dùng để "hợp lệ như đã gõ → không đụng". Ví dụ `them` hợp lệ theo luật dù hiếm, không được sửa thành `thêm`.
+- *Bộ hẹp*, đã kiểm chứng + có tần suất: chỉ những âm tiết này mới được làm **đích sửa**. Tránh sửa ra rác kiểu `pốt`, `plây`.
+
+## 3. Cơ chế trong bộ gõ
+
+**Ranh giới từ.** Event tap không thấy con trỏ, nên chỉ sửa từ được gõ liền mạch trong phiên hiện tại.
+- Reset phiên khi: click chuột (đã có), phím mũi tên, ⌘A, đổi focus, đổi app, Tab.
+- Định nghĩa rõ "phím gốc" sau khi xoá giữa từ, và khi engine khôi phục từ trước (`_typingStates`, `Engine.cpp:435`).
+
+**Kích hoạt (loại B):** chỉ phím space. Không dùng `. / @ : _ -` (có trong `file.txt`, URL, email, tên biến). Enter và Tab không bao giờ sửa.
+
+**Không bao giờ đụng vào:**
+- từ không có phím Telex nào (`bank`, `deploy`),
+- từ 3 phím trở xuống,
+- teencode/viết tắt (`ko, dc, ntn, vs, ok`),
+- TOÀN CHỮ HOA, từ viết hoa giữa câu (`Nguyen`, `Hieu`),
+- từ có chữ số hoặc ký hiệu,
+- địa danh/từ mượn (`Đắk Lắk`, `Pleiku`),
+- mọi thứ trong terminal và IDE (mặc định).
+
+**Chỉ xét từ bắt đầu sau** khoảng trắng, Enter, Tab, click, `(` hoặc dấu nháy. Từ đứng sau `. _ - /` không bao giờ bị đụng (`obj.dir`, `my_var`, `image.gif`). Lấy từ Vikey (D6).
+
+**Hoàn tác (loại B), ⌫ hai bước** như Vikey D61: ⌫ thứ nhất chỉ xoá dấu cách/dấu câu đã kết thúc từ, ⌫ thứ hai trả lại đúng như đã gõ và **ghim** từ đó để lần space sau không sửa lại. Vikey đo được: hoàn tác một bước gây 269 lần phải sửa tay trên 3.502 trường hợp, hai bước chỉ 12. Cái giá (Vikey chưa giải quyết): muốn xoá chữ cuối của từ vừa được sửa thì ⌫ thứ hai lại thành hoàn tác.
+
+**Sau ⌫ giữa từ:** dựng lại chuỗi phím từ chữ đang hiển thị (Vikey D50, `asResyncStates`). Engine cũ gõ "có" rồi ⌫ ra "coo".
+
+**Gửi chữ.** Sửa ở loại B = nuốt space, xoá N ký tự, gõ lại, thêm space: cùng đường với `vRestore`/macro hiện tại, dễ đụng autocomplete trình duyệt, tự đóng ngoặc của IDE, gợi ý inline của macOS, Google Docs. Cần **ma trận test theo app** (10 app chính) trước khi bật B ở app nào.
+
+**Callback của tap** không được có I/O: không SQLite, không `NSSpellChecker`, không ghi file. Ghi dữ liệu học ở thread khác.
+
+**Hiển thị.** Bộ gõ dạng event tap không có marked text nên không gạch chân được trong app. Phản hồi nằm ngoài: biểu tượng thanh menu nháy nhẹ, và trong menu có dòng "Vừa sửa: tiéng → tiếng · Hoàn tác".
+
+## 4. Tự học
+
+Chỉ học từ tín hiệu rõ ràng, nhớ theo **từng chuỗi phím chính xác**, không cập nhật trọng số dùng chung.
+
+| Tín hiệu | Ý nghĩa |
+|---|---|
+| **Gõ đúp phím dấu** (`off`→of, `iss`→is) | Nhãn rõ nhất: "tôi muốn phím gốc". Tín hiệu chính cho bảng va chạm. Sau k lần, chuỗi phím đó mặc định giữ tiếng Anh. Có cách quay lại tiếng Việt. |
+| Hoàn tác **rồi gõ lại đúng chuỗi phím đó** | Từ chối mạnh. Cần 2 lần mới đổi hành vi. |
+| Giữ bản sửa | **Không** dùng để tăng độ mạnh tay (người ta không đọc lại; sẽ khiến engine ngày càng liều). |
+
+**Lưu trữ:**
+- Map trong RAM + một file phẳng ghi nguyên tử, ngoài thread của tap. Không SQLite (nặng, thêm dependency cho phần chia sẻ với Windows).
+- Dạng rõ (không băm: tiếng Việt chỉ ~7k âm tiết, băm dò ngược trong mili giây và chặn cả UI "đã học gì"). Quyền 0600, loại khỏi Time Machine/iCloud, giới hạn số dòng, LRU, giảm dần theo thời gian.
+- **Từ vựng đóng:** chỉ lưu nếu lựa chọn nằm trong từ điển Việt hoặc Anh. Không lưu gì trong terminal, không lưu token có số/ký hiệu (tránh lưu mật khẩu, token ssh khi Secure Input không bật).
+- **Không lưu cặp từ liên tiếp** của người dùng (ghép lại được thành câu, tên người).
+- Danh sách hiện trong Cài đặt ("`of` giữ tiếng Anh"), sửa/xoá được, có "Quên tất cả".
+
+**Khởi đầu (cold start):** đi kèm bảng va chạm với mặc định, danh sách thuật ngữ IT, mặc định theo loại app.
+
+## 5. Đánh giá
+
+**Kiểm tra toàn bộ** (checked vào `core/tests`):
+- mọi từ tiếng Anh (~100k + thuật ngữ IT + tên biến từ code thật) qua engine,
+- mọi âm tiết tiếng Việt × mọi thứ tự gõ,
+- mọi chuỗi lệch 1 phím của mọi âm tiết (~2 triệu).
+Kết quả là một bảng va chạm/nhầm lẫn; mọi thay đổi luật phải cho diff của bảng này.
+
+**Dữ liệu thật** (lỗi giả lập tự sinh rồi tự chấm là vòng vo, chỉ dùng để test đường ống):
+1. Bản dev ghi log phím trên máy bạn (opt-in) trong 2–4 tuần, rút ra cặp "gõ X, xoá, gõ Y, giữ".
+2. Một trang chép lại câu Vi-lish (dựa trên ô gõ thử trong `redesign/index.html`) cho 15–20 người.
+3. Các từ gây khó chịu từ issue của OpenKey/Unikey/EVKey.
+
+**Điều kiện ship:**
+
+| Chỉ số | Ngưỡng |
+|---|---|
+| Từ tiếng Anh/code bị hỏng mà engine cũ để yên (toàn bộ) | 0 |
+| Độ chính xác của sửa tự động trên log thật | ≥ 99,5% |
+| Sửa nhầm trên 10k từ gõ | ≤ 1 |
+| Recall | Chỉ báo cáo; 30–40% đã là thắng |
+| Tỉ lệ hoàn tác khi dùng thật | < 2% số lần sửa |
+| Gửi chữ thành công theo app (ma trận 10 app) | 100% với loại A; B có danh sách loại trừ |
+| Thử đầu độc: 3 tín hiệu sai ngẫu nhiên | Không đổi quyết định nào ngoài 3 chuỗi phím đó |
+
+## 5b. Học gì từ engine Vikey
+
+Vikey là fork OpenKey (GPL-3.0) đã đi rất xa đúng bài toán này, nhưng toàn bộ thiết kế xoay quanh **tự chuyển chế độ gõ**. Lấy phần kiểm tra từ, bộ test và các fix Enter/⌫; bỏ phần nhìn lùi/nhìn tới và chuyển chế độ.
+
+**Lấy nguyên:**
+- Enter không bao giờ đổi từ trước nó, kể cả trả phím gốc (D62; engine cũ vẫn trả phím ở Enter, `Engine.cpp:1335`).
+- Dựng lại chuỗi phím sau ⌫ (D50), ⌫ hai bước (D61), chặn tên biến/đường dẫn (D6).
+- Khoá chuẩn hoá của từ: â→aa, ơ→ow, đ→dd, dấu ở cuối (trường → `truwowngf`), nên mọi thứ tự gõ ra cùng khoá. Đây đúng là thứ cần cho loại A.
+- Bộ test: `rules.tsv` (231 ca, 40 nhóm, mỗi ca gắn với một quyết định; ký hiệu phím `<` = ⌫, `|` = Enter, `{}` = ←→, `@` = click), `reported.tsv` (lỗi người dùng báo, ghi đúng phím đã gõ), `decisions.py` (quyết định nào không có test thì CI fail), golden `telex_vn_mode.tsv` (11.092 dòng: mọi âm tiết × 3 vị trí gõ dấu), cổng tốc độ < 1 µs/phím, scorecard so với nhánh gốc trên mỗi PR.
+- Bất biến của `rtsim`: không phím nào được làm đổi chữ nằm trước một lần di chuyển con trỏ hoặc click.
+
+**Điều chỉnh rồi dùng:**
+- Lõi quyết định trả phím gốc: chỉ trả khi không phải âm tiết Việt, hoặc từ Việt hiếm (< ~10 lần/triệu) và từ Anh phổ biến hơn ≥ 10 lần. Từ Việt phổ biến không bao giờ bị đè (`car`→cả, `this`→thí vẫn giữ). Dùng làm điểm khởi đầu cho thứ tự quyết định ở mục 2, nhưng giữ chế độ tiếng Việt.
+- Chặn lỗi gõ (D9): từ một âm tiết có â ê ô ă ơ ư đ là lỗi gõ tiếng Việt, không phải tiếng Anh.
+- Từ viết tắt (≥ 2 chữ hoa), dấu nháy (`doesn't` xét gốc `does`), danh sách teencode 193 từ (ViSoLex, MIT) để "zero" không thành "zẻo".
+- Gõ đúp phím dấu (D19): màn hình hiện kết quả Telex bình thường, hết từ mới tra từ điển ("mixx" → mix). Đây chính là tín hiệu học ở mục 4.
+- Danh sách tiếng Anh (41k từ, FrequencyWords/OpenSubtitles, **CC BY-SA 4.0** → phải ghi nguồn) + 18k dạng biến tố từ SCOWL + danh sách thuật ngữ code và chat. Nên tự build lại bằng script của họ.
+- Cách chia dữ liệu (D29): chỉnh tham số trên một nửa, nửa còn lại khoá để báo cáo.
+- Bài học D22: tỉ lệ tần suất tốt hơn dùng từ bên cạnh làm tín hiệu chính; ngữ cảnh làm kết quả tệ đi. → Loại B phải chứng minh bigram có ích trên bộ khoá trước khi ship.
+
+**Không lấy** (phụ thuộc chuyển chế độ hoặc dữ liệu riêng):
+- Chuyển từ chế độ Anh sang Việt, nhìn lùi sửa 1–2 từ trước (`thí makes` → `this makes`), tạm dừng sau khi chuyển tay, các chỉ số "chuyển sai".
+- Bảng bigram (4,6 MB) và 13k "từ không đụng": build từ dữ liệu crawl riêng, không tái tạo được.
+- Vá từng từ bằng tay làm chiến lược chính (D40/D48 cho thấy đuôi dài vô tận).
+
+Cảnh báo: chính Vikey cũng để `car`/`this` thành cả/thí khi đứng một mình. Không có ngữ cảnh thì chỉ lớp học theo người dùng (mục 4) cứu được các từ này.
+
+## 6. Model AI và MLX
+
+- Không seq2seq, không MLX/LoRA trong app, không `NSSpellChecker`. Model lớn cũng không dùng để kiểm nhãn.
+- Loại B dùng **bigram âm tiết** đã cắt gọn (1–3 MB).
+- Chỉ khi từ điển không đủ để phân biệt "tiếng Việt gõ hỏng hay từ nước ngoài": thử một bộ chấm điểm logistic trên n-gram ký tự 1–4 đã băm, ~100 KB, vài chục micro giây, viết tay bằng Rust, không cần runtime suy luận. Model dưới 1M tham số train vài phút trên CPU, nên MLX không mang lại gì ở đây.
+
+## 7. Thứ tự làm (MVP)
+
+| Bước | Nội dung | Ra mắt dạng |
+|---|---|---|
+| **M0** | Differential test + bảng va chạm chạy trên engine cũ; dựng bộ test theo định dạng `rules.tsv`/golden của Vikey; sửa D62 (Enter) và D50 (⌫) ngay trên engine cũ | Chỉ test + 2 fix nhỏ |
+| **M1** | Parser Telex dễ tính (loại A) + thứ tự quyết định + danh sách không đụng. Không LM, không học. | Bật mặc định |
+| **M2** | Nhớ theo chuỗi phím từ gõ đúp dấu và hoàn tác; danh sách trong Cài đặt | Bật mặc định |
+| **M3** | Loại B khi space, bigram LM, ⌫ hoàn tác, phản hồi trên thanh menu | Beta, tự bật |
+| Sau | Gợi ý loại C; bộ chấm điểm n-gram ký tự | Chỉ khi dữ liệu cho thấy cần |
+
+M0 làm được ngay trên engine C++ cũ, trước khi viết engine Rust; sau đó cùng bộ test này dùng để kiểm engine Rust.
