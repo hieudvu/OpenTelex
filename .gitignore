@@ -1,10 +1,16 @@
-﻿################################################################################
-# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
-################################################################################
+# macOS
+.DS_Store
 
-/Sources/OpenKey/win32/OpenKey/.vs/OpenKey
-/Sources/OpenKey/win32/OpenKey/x64/Debug
-/Sources/OpenKey/win32/OpenKey/x64/Release
-/Sources/OpenKey/win32/OpenKey/OpenKey/x64/Debug
-/Sources/OpenKey/win32/OpenKey/OpenKey/x64/Release
-/Sources/OpenKey/win32/OpenKey/OpenKeyUpdate/x64/Release
+# Xcode (project is generated from macos/project.yml by XcodeGen)
+macos/*.xcodeproj/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+!assets/app-icon/build/
+
+# Visual Studio
+windows/OpenKey/.vs/
+windows/OpenKey/**/x64/
+windows/OpenKey/**/Debug/
+windows/OpenKey/**/Release/

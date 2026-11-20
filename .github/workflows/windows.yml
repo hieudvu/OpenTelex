@@ -3,12 +3,14 @@ name: MSBuild
 on:
   push:
     branches: [ "master" ]
+    paths: [ "windows/**", "legacy-engine/**", ".github/workflows/windows.yml" ]
   pull_request:
     branches: [ "master" ]
+    paths: [ "windows/**", "legacy-engine/**", ".github/workflows/windows.yml" ]
 
 env:
   # Path to the solution file relative to the root of the project.
-  SOLUTION_FILE_PATH: .\Sources\OpenKey\win32\OpenKey
+  SOLUTION_FILE_PATH: .\windows\OpenKey
 
   # Configuration type to build.
   # You can convert this to a build matrix if you need coverage of multiple configuration types.

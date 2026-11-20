@@ -30,22 +30,22 @@
     <ClInclude Include="Resource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\ConvertTool.h">
+    <ClInclude Include="..\..\..\legacy-engine\ConvertTool.h">
       <Filter>engine</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\DataType.h">
+    <ClInclude Include="..\..\..\legacy-engine\DataType.h">
       <Filter>engine</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\Engine.h">
+    <ClInclude Include="..\..\..\legacy-engine\Engine.h">
       <Filter>engine</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\Macro.h">
+    <ClInclude Include="..\..\..\legacy-engine\Macro.h">
       <Filter>engine</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\SmartSwitchKey.h">
+    <ClInclude Include="..\..\..\legacy-engine\SmartSwitchKey.h">
       <Filter>engine</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\Vietnamese.h">
+    <ClInclude Include="..\..\..\legacy-engine\Vietnamese.h">
       <Filter>engine</Filter>
     </ClInclude>
     <ClInclude Include="AppDelegate.h">
@@ -60,13 +60,10 @@
     <ClInclude Include="OpenKeyManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\platforms\mac.h">
+    <ClInclude Include="..\..\..\legacy-engine\platforms\mac.h">
       <Filter>engine\platforms</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\engine\platforms\linux.h">
-      <Filter>engine\platforms</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\engine\platforms\win32.h">
+    <ClInclude Include="..\..\..\legacy-engine\platforms\win32.h">
       <Filter>engine\platforms</Filter>
     </ClInclude>
     <ClInclude Include="OpenKeyHelper.h">
@@ -92,19 +89,19 @@
     <ClCompile Include="main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\engine\ConvertTool.cpp">
+    <ClCompile Include="..\..\..\legacy-engine\ConvertTool.cpp">
       <Filter>engine</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\engine\Engine.cpp">
+    <ClCompile Include="..\..\..\legacy-engine\Engine.cpp">
       <Filter>engine</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\engine\Macro.cpp">
+    <ClCompile Include="..\..\..\legacy-engine\Macro.cpp">
       <Filter>engine</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\engine\SmartSwitchKey.cpp">
+    <ClCompile Include="..\..\..\legacy-engine\SmartSwitchKey.cpp">
       <Filter>engine</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\engine\Vietnamese.cpp">
+    <ClCompile Include="..\..\..\legacy-engine\Vietnamese.cpp">
       <Filter>engine</Filter>
     </ClCompile>
     <ClCompile Include="AppDelegate.cpp">

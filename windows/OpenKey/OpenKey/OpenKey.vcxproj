@@ -154,15 +154,14 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\..\engine\ConvertTool.h" />
-    <ClInclude Include="..\..\..\engine\DataType.h" />
-    <ClInclude Include="..\..\..\engine\Engine.h" />
-    <ClInclude Include="..\..\..\engine\Macro.h" />
-    <ClInclude Include="..\..\..\engine\platforms\linux.h" />
-    <ClInclude Include="..\..\..\engine\platforms\mac.h" />
-    <ClInclude Include="..\..\..\engine\platforms\win32.h" />
-    <ClInclude Include="..\..\..\engine\SmartSwitchKey.h" />
-    <ClInclude Include="..\..\..\engine\Vietnamese.h" />
+    <ClInclude Include="..\..\..\legacy-engine\ConvertTool.h" />
+    <ClInclude Include="..\..\..\legacy-engine\DataType.h" />
+    <ClInclude Include="..\..\..\legacy-engine\Engine.h" />
+    <ClInclude Include="..\..\..\legacy-engine\Macro.h" />
+    <ClInclude Include="..\..\..\legacy-engine\platforms\mac.h" />
+    <ClInclude Include="..\..\..\legacy-engine\platforms\win32.h" />
+    <ClInclude Include="..\..\..\legacy-engine\SmartSwitchKey.h" />
+    <ClInclude Include="..\..\..\legacy-engine\Vietnamese.h" />
     <ClInclude Include="AboutDialog.h" />
     <ClInclude Include="AppDelegate.h" />
     <ClInclude Include="BaseDialog.h" />
@@ -177,11 +176,11 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\..\engine\ConvertTool.cpp" />
-    <ClCompile Include="..\..\..\engine\Engine.cpp" />
-    <ClCompile Include="..\..\..\engine\Macro.cpp" />
-    <ClCompile Include="..\..\..\engine\SmartSwitchKey.cpp" />
-    <ClCompile Include="..\..\..\engine\Vietnamese.cpp" />
+    <ClCompile Include="..\..\..\legacy-engine\ConvertTool.cpp" />
+    <ClCompile Include="..\..\..\legacy-engine\Engine.cpp" />
+    <ClCompile Include="..\..\..\legacy-engine\Macro.cpp" />
+    <ClCompile Include="..\..\..\legacy-engine\SmartSwitchKey.cpp" />
+    <ClCompile Include="..\..\..\legacy-engine\Vietnamese.cpp" />
     <ClCompile Include="AboutDialog.cpp" />
     <ClCompile Include="AppDelegate.cpp" />
     <ClCompile Include="BaseDialog.cpp" />
