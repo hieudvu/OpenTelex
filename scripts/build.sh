@@ -48,7 +48,7 @@ mkdir -p "$DIST"
 LOCK="$ROOT/build/.build.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
   OTHER="$(cat "$LOCK/pid" 2>/dev/null || true)"
-  if [ -n "$OTHER" ] && kill -0 "$OTHER" 2>/dev/null; then
+  if [ -n "$OTHER" ] && ps -p "$OTHER" >/dev/null 2>&1; then
     echo "!! another scripts/build.sh is running (pid $OTHER) — wait for it to finish" >&2; exit 1
   fi
   rm -rf "$LOCK"; mkdir "$LOCK"   # stale lock from a killed run
