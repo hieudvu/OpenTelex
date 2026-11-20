@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+#
+# Build OpenTelex.app (universal, Release), sign it with Developer ID, notarize,
+# staple and wrap it in a DMG. Flow adapted from continuo-app/scripts/build-one-arch.sh.
+#
+# Usage:
+#   scripts/build.sh                    # sign + notarize + DMG  (make b)
+#   scripts/build.sh --no-notarize      # sign only, still makes a DMG (not for shipping)
+#   scripts/build.sh --unsigned         # no signing at all (CI on pull requests)
+#
+# Env:
+#   VERSION        marketing version (default: MARKETING_VERSION in macos/project.yml)
+#   BUILD_NUMBER   CFBundleVersion   (default: git commit count, monotonic on master;
+#                  Sparkle compares this, so it must only go up)
+#   NOTARY_PROFILE notarytool keychain profile (default: continuo-notary — same team; or create one with
+#                  xcrun notarytool store-credentials <name> --apple-id … --team-id S5PPDYUJ5F)
+#   OPENTELEX_SIGN_IDENTITY  40-hex SHA-1 to sign with (default: picked by scripts/lib/signing-identity.sh)
+#
+# Output: build/dist/OpenTelex-<VERSION>.dmg (+ .sha256), build/dist/OpenTelex-<VERSION>.dSYM.zip
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+NOTARIZE=1
+SIGN=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-notarize) NOTARIZE=0; shift ;;
+    --unsigned) SIGN=0; NOTARIZE=0; shift ;;
+    -h|--help) awk 'NR>1 && !/^#/ {exit} NR>1' "$0"; exit 0 ;;
+    *) echo "!! unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
+VERSION="${VERSION:-$(awk -F'"' '/MARKETING_VERSION:/ {print $2; exit}' macos/project.yml)}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-continuo-notary}"
+DERIVED="$ROOT/build/release"
+DIST="$ROOT/build/dist"
+APP="$DERIVED/Build/Products/Release/OpenTelex.app"
+ENTITLEMENTS="$ROOT/macos/OpenTelex/OpenTelex.entitlements"
+[ -n "$VERSION" ] || { echo "!! cannot determine VERSION" >&2; exit 1; }
+mkdir -p "$DIST"
+
+command -v xcodegen >/dev/null || { echo "!! xcodegen not found (brew install xcodegen)" >&2; exit 1; }
+
+echo "==> OpenTelex $VERSION ($BUILD_NUMBER)"
+echo "==> Generating Xcode project…"
+xcodegen generate --spec macos/project.yml --quiet
+
+echo "==> Building universal Release…"
+rm -rf "$DERIVED/Build/Products/Release/OpenTelex.app"
+# Signing is done below, inside-out, never by xcodebuild (same as continuo).
+xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration Release \
+  -derivedDataPath "$DERIVED" \
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+  CODE_SIGNING_ALLOWED=NO \
+  build > "$DIST/xcodebuild.log" 2>&1 || { tail -60 "$DIST/xcodebuild.log"; echo "!! xcodebuild failed" >&2; exit 1; }
+[ -d "$APP" ] || { echo "!! $APP not produced" >&2; exit 1; }
+lipo -archs "$APP/Contents/MacOS/OpenTelex"
+
+DSYM="$DERIVED/Build/Products/Release/OpenTelex.app.dSYM"
+if [ -d "$DSYM" ]; then
+  rm -f "$DIST/OpenTelex-$VERSION.dSYM.zip"
+  ditto -c -k --keepParent "$DSYM" "$DIST/OpenTelex-$VERSION.dSYM.zip"
+fi
+
+if [ "$SIGN" = 0 ]; then
+  echo "✅ unsigned build → $APP"
+  exit 0
+fi
+
+source "$ROOT/scripts/lib/signing-identity.sh"
+IDENTITY="$(opentelex_signing_identity 7)"
+
+# A file that is the main executable of a bundle is signed through its bundle root.
+is_bundle_main_executable() {
+  local item="$1" base dir bundle_dir bundle_name
+  base="$(basename "$item")"
+  case "$item" in
+    */Contents/MacOS/*)
+      bundle_dir="$(dirname "$(dirname "$(dirname "$item")")")"
+      bundle_name="$(basename "$bundle_dir")"
+      case "$bundle_name" in *.app|*.xpc) [ "$base" = "${bundle_name%.*}" ] && return 0 ;; esac ;;
+  esac
+  dir="$(dirname "$item")"
+  case "$dir" in
+    */Versions/*)
+      bundle_dir="$(dirname "$(dirname "$dir")")"
+      bundle_name="$(basename "$bundle_dir")"
+      case "$bundle_name" in *.framework) [ "$base" = "${bundle_name%.framework}" ] && return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+[ -d "$APP/Contents/Frameworks/Sparkle.framework" ] || {
+  echo "!! Sparkle.framework missing from the app — this build would have no updater" >&2; exit 1; }
+
+echo "==> Signing nested code (inside-out)…"
+# Pass 1: loose executables (e.g. Sparkle.framework/Versions/B/Autoupdate).
+find "$APP/Contents/Frameworks" -depth -type f -perm -u+x -print0 \
+  | while IFS= read -r -d '' item; do
+      is_bundle_main_executable "$item" && continue
+      echo "    $(basename "$item")"
+      codesign --force --options runtime --timestamp --sign "$IDENTITY" "$item"
+    done
+# Pass 2: bundles, deepest first; symlinked compatibility paths skipped.
+find "$APP/Contents/Frameworks" -depth \
+     \( -name "*.framework" -o -name "*.app" -o -name "*.xpc" -o -name "*.dylib" \) \
+     ! -type l -print0 \
+  | while IFS= read -r -d '' item; do
+      echo "    ${item#"$APP/"}"
+      codesign --force --options runtime --timestamp --sign "$IDENTITY" "$item"
+    done
+
+echo "==> Signing OpenTelex.app (Developer ID, hardened runtime, timestamp)…"
+codesign --force --options runtime --timestamp \
+  --sign "$IDENTITY" --entitlements "$ENTITLEMENTS" "$APP"
+codesign --verify --strict --deep --verbose=2 "$APP"
+
+if [ "$NOTARIZE" = 1 ]; then
+  echo "==> Notarizing (profile: $NOTARY_PROFILE)…"
+  ZIP="$DERIVED/OpenTelex-notarize.zip"
+  LOG="$DERIVED/notary.log"
+  rm -f "$ZIP"
+  # notarytool takes a zip/dmg/pkg, never a bare .app
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
+  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1 | tee "$LOG"
+  if ! grep -q "status: Accepted" "$LOG"; then
+    SUBID="$(grep -m1 "  id:" "$LOG" | awk '{print $2}')"
+    [ -n "${SUBID:-}" ] && xcrun notarytool log "$SUBID" --keychain-profile "$NOTARY_PROFILE" || true
+    echo "!! notarization failed" >&2; exit 1
+  fi
+  rm -f "$ZIP"
+  xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
+  SPCTL_OUT="$(spctl -a -vvv -t exec "$APP" 2>&1)" && SPCTL_STATUS=0 || SPCTL_STATUS=$?
+  echo "$SPCTL_OUT"
+  if [ "$SPCTL_STATUS" -ne 0 ] || ! grep -q ': accepted' <<<"$SPCTL_OUT"; then
+    echo "!! Gatekeeper rejects the stapled app" >&2; exit 1
+  fi
+fi
+
+echo "==> Creating DMG…"
+DMG="$DIST/OpenTelex-$VERSION.dmg"
+STAGE="$DERIVED/dmg-stage"
+rm -rf "$STAGE" "$DMG"
+mkdir -p "$STAGE"
+ditto "$APP" "$STAGE/OpenTelex.app"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "OpenTelex" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+rm -rf "$STAGE"
+codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+shasum -a 256 "$DMG" | awk '{print $1}' > "$DMG.sha256"
+
+if [ "$NOTARIZE" = 1 ]; then
+  echo "✅ notarized + stapled → $DMG"
+else
+  echo "✅ signed (NOT notarized) → $DMG"
+fi
