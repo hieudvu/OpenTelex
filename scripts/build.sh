@@ -42,6 +42,20 @@ ENTITLEMENTS="$ROOT/macos/OpenTelex/OpenTelex.entitlements"
 [ -n "$VERSION" ] || { echo "!! cannot determine VERSION" >&2; exit 1; }
 mkdir -p "$DIST"
 
+# One build at a time: two runs share build/release, and the second one's
+# rm + rebuild pulls the app out from under the first one's notarize/staple
+# (stapler then fails with "OpenTelex.app does not exist", exit 66).
+LOCK="$ROOT/build/.build.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  OTHER="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [ -n "$OTHER" ] && kill -0 "$OTHER" 2>/dev/null; then
+    echo "!! another scripts/build.sh is running (pid $OTHER) — wait for it to finish" >&2; exit 1
+  fi
+  rm -rf "$LOCK"; mkdir "$LOCK"   # stale lock from a killed run
+fi
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 command -v xcodegen >/dev/null || { echo "!! xcodegen not found (brew install xcodegen)" >&2; exit 1; }
 
 echo "==> OpenTelex $VERSION ($BUILD_NUMBER)"
