@@ -9,11 +9,6 @@ DerivedData/
 build/
 !assets/app-icon/build/
 
-# Visual Studio
-windows/OpenKey/.vs/
-windows/OpenKey/**/x64/
-windows/OpenKey/**/Debug/
-windows/OpenKey/**/Release/
 
 # Rust
 engine/target/

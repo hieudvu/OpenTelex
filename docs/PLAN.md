@@ -1,6 +1,6 @@
 # OpenTelex — kế hoạch làm lại
 
-Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS trên Mac chip Apple (M1 trở lên, không Intel; 2026-11-20) (thư mục `windows/` giữ lại để tham khảo, không build), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
+Bản fork của tuyenvm/OpenKey, rút gọn: chỉ macOS trên Mac chip Apple (M1 trở lên, không Intel; 2026-11-20) (không Windows: thư mục `windows/` chỉ còn `.gitkeep`), chỉ Telex, chỉ Unicode, không gõ tắt, ghi nhớ Việt/Anh theo app và theo trang web, UI mới, ký + notarize bằng Developer ID của mình, CI tự build/release từ GitHub.
 
 Thiết kế UI: `docs/redesign/index.html` (mở trực tiếp bằng trình duyệt, có ô gõ thử Telex).
 
@@ -72,7 +72,7 @@ OpenTelex/
 │   │   ├── Update/               # Sparkle
 │   │   └── Resources/Assets.xcassets
 │   └── OpenTelexTests/
-├── windows/                      # chuyển nguyên từ Sources/OpenKey/win32, chỉ để tham khảo, không build
+├── windows/                      # trống (.gitkeep); mã Windows của OpenKey đã xoá
 ├── scripts/
 │   ├── build.sh                  # xcodebuild + strip + sign inside-out + notarize + staple + dmg
 │   ├── appcast.sh                # Sparkle generate_appcast
@@ -123,7 +123,7 @@ GitHub Actions:
 6. **UI SwiftUI** theo `docs/redesign/index.html`: menu thanh menu (NSMenu), cửa sổ Cài đặt kiểu System Settings, onboarding cấp quyền, icon mới "Mũ nổi" (đã dựng xong: `assets/app-icon/`, build bằng `scripts/build-app-icons.sh` → `Assets.car` Liquid Glass cho macOS 26/27 + `OpenTelexLegacy.icns` cho macOS 15).
 7. **Engine Rust** (mục 7): xong (2026-11-20). `engine/` (syllable, telex, session, ffi), golden test cho ~8.200 âm tiết thật, differential test với C++ trong CI. App không còn dòng C++ nào: `OpenKey.m` (Obj-C) gọi thẳng C ABI của Rust; mã phím mac và nhớ Việt/Anh theo app (định dạng blob `smartSwitchKey` cũ, giữ được cài đặt) cũng ở Rust. Gõ tắt, công cụ chuyển mã và bảng mã đã xoá khỏi app. Engine C++ cũ dời vào `engine/tests/legacy/` (cùng `engine/tests/oracle.cpp`), chỉ còn là oracle cho differential test.
 8. **Tự sửa lỗi + học** theo `docs/AUTOCORRECT.md` mục 7: M0 (bảng va chạm + differential test) làm ngay trên engine C++ cũ; M1 loại A (sửa ngay lúc gõ) và M2 (nhớ theo chuỗi phím) bật mặc định; M3 loại B là Beta tự bật.
-9. ~~Windows~~: bỏ (2026-11-20). Thư mục `windows/` giữ nguyên để tham khảo, không build, không CI; nó trỏ tới `legacy-engine/` cũ (đã dời vào `engine/tests/legacy/`) nên không còn build được, và không cần sửa.
+9. ~~Windows~~: bỏ (2026-11-20). Mã Windows đã xoá (2026-11-21), `windows/` chỉ còn `.gitkeep`; bản gốc vẫn có ở repo OpenKey upstream và trong lịch sử git.
 
 ## 7. Engine: viết lại bằng Rust
 
