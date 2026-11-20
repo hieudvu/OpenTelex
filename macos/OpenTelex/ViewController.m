@@ -11,33 +11,13 @@
 #import "AppDelegate.h"
 #import "MyTextField.h"
 
+#import "Settings.h"
+
 extern AppDelegate* appDelegate;
 extern void OnSpellCheckingChanged(void);
 
 ViewController* viewController;
 extern int vFreeMark;
-extern int vCheckSpelling;
-extern int vUseModernOrthography;
-extern int vSwitchKeyStatus;
-extern int vQuickTelex;
-extern int vRestoreIfWrongSpelling;
-extern int vFixRecommendBrowser;
-extern int vUseMacro;
-extern int vUseMacroInEnglishMode;
-extern int vSendKeyStepByStep;
-extern int vUseSmartSwitchKey;
-extern int vUpperCaseFirstChar;
-extern int vTempOffSpelling;
-extern int vAllowConsonantZFWJ;
-extern int vQuickStartConsonant;
-extern int vQuickEndConsonant;
-extern int vRememberCode;
-extern int vOtherLanguage;
-extern int vTempOffOpenKey;
-extern int vShowIconOnDock;
-extern int vAutoCapsMacro;
-extern int vFixChromiumBrowser;
-extern int vPerformLayoutCompat;
 
 @implementation ViewController {
     __weak IBOutlet NSButton *CustomSwitchCommand;
@@ -95,7 +75,19 @@ extern int vPerformLayoutCompat;
     [self.popupCode addItemsWithTitles:codeData];
     
     [self initKey];
-    
+
+    // OpenTelex: no macros (gõ tắt), Unicode only. The controls stay in the storyboard
+    // until the SwiftUI settings replace it; hide them.
+    for (NSView* v in @[self.UseMacro, self.UseMacroInEnglishMode, self.AutoCapsMacro, self.RememberTableCode]) {
+        v.hidden = YES;
+    }
+    for (NSView* v in self.tabviewMacro.contentView.subviews) {
+        if ([v isKindOfClass:[NSButton class]] && ((NSButton*)v).action == @selector(onMacroButton:)) {
+            v.hidden = YES;
+        }
+    }
+    self.popupCode.enabled = NO;
+
     [self fillData];
     
     // set version info
@@ -164,7 +156,7 @@ extern int vPerformLayoutCompat;
 }
 
 - (IBAction)onCodeTableChanged:(NSPopUpButton *)sender {
-    [appDelegate onCodeTableChanged:(int)[self.popupCode indexOfSelectedItem]];
+    // Unicode only
 }
 
 - (IBAction)onLanguageChanged:(id)sender {
@@ -303,18 +295,14 @@ extern int vPerformLayoutCompat;
     return val;
 }
 
+// macros were removed; these actions are still wired in the storyboard (controls hidden)
 - (IBAction)onMacroButton:(id)sender {
-    [appDelegate onMacroSelected];
 }
 
 - (IBAction)onMacroChanged:(NSButton *)sender {
-    NSInteger val = [self setCustomValue:sender keyToSet:@"UseMacro"];
-    vUseMacro = (int)val;
 }
 
 - (IBAction)onUseMacroInEnglishModeChanged:(NSButton *)sender {
-    NSInteger val = [self setCustomValue:sender keyToSet:@"UseMacroInEnglishMode"];
-    vUseMacroInEnglishMode = (int)val;
 }
 
 - (IBAction)onAutoRememberSwitchKey:(NSButton *)sender {
@@ -342,8 +330,6 @@ extern int vPerformLayoutCompat;
 }
 
 - (IBAction)onRememberTableCode:(id)sender {
-    NSInteger val = [self setCustomValue:sender keyToSet:@"vRememberCode"];
-    vRememberCode = (int)val;
 }
 - (IBAction)onOtherLanguage:(id)sender {
     
@@ -353,8 +339,6 @@ extern int vPerformLayoutCompat;
 
 
 - (IBAction)onAutoCapsMacro:(id)sender {
-    NSInteger val = [self setCustomValue:sender keyToSet:@"vAutoCapsMacro"];
-    vAutoCapsMacro = (int)val;
 }
 
 - (IBAction)onShowIconOnDock:(id)sender {
@@ -394,8 +378,7 @@ extern int vPerformLayoutCompat;
     NSInteger intInputType = [[NSUserDefaults standardUserDefaults] integerForKey:@"InputType"];
     [self.popupInputType selectItemAtIndex:intInputType];
     
-    NSInteger intCodeTable = [[NSUserDefaults standardUserDefaults] integerForKey:@"CodeTable"];
-    [self.popupCode selectItemAtIndex:intCodeTable];
+    [self.popupCode selectItemAtIndex:0];
     
     //option
     NSInteger showui = [[NSUserDefaults standardUserDefaults] integerForKey:@"ShowUIOnStartup"];
@@ -434,12 +417,6 @@ extern int vPerformLayoutCompat;
     NSInteger fixRecommendBrowser = [[NSUserDefaults standardUserDefaults] integerForKey:@"FixRecommendBrowser"];
     self.FixRecommendBrowser.state = fixRecommendBrowser ? NSControlStateValueOn : NSControlStateValueOff;
     
-    NSInteger useMacro = [[NSUserDefaults standardUserDefaults] integerForKey:@"UseMacro"];
-    self.UseMacro.state = useMacro ? NSControlStateValueOn : NSControlStateValueOff;
-    
-    NSInteger useMacroInEnglish = [[NSUserDefaults standardUserDefaults] integerForKey:@"UseMacroInEnglishMode"];
-    self.UseMacroInEnglishMode.state = useMacroInEnglish ? NSControlStateValueOn : NSControlStateValueOff;
-    
     NSInteger sendKeySbS = [[NSUserDefaults standardUserDefaults] integerForKey:@"SendKeyStepByStep"];
     self.SendKeyStepByStep.state = sendKeySbS ? NSControlStateValueOn : NSControlStateValueOff;
     
@@ -455,17 +432,11 @@ extern int vPerformLayoutCompat;
     NSInteger quickEndConsonant = [[NSUserDefaults standardUserDefaults] integerForKey:@"vQuickEndConsonant"];
     self.QuickEndConsonant.state = quickEndConsonant ? NSControlStateValueOn : NSControlStateValueOff;
     
-    value = [[NSUserDefaults standardUserDefaults] integerForKey:@"vRememberCode"];
-    self.RememberTableCode.state = value ? NSControlStateValueOn : NSControlStateValueOff;
-    
     value = [[NSUserDefaults standardUserDefaults] integerForKey:@"vOtherLanguage"];
     self.OtherLanguage.state = value ? NSControlStateValueOn : NSControlStateValueOff;
     
     value = [[NSUserDefaults standardUserDefaults] integerForKey:@"vTempOffOpenKey"];
     self.TempOffOpenKey.state = value ? NSControlStateValueOn : NSControlStateValueOff;
-    
-    value = [[NSUserDefaults standardUserDefaults] integerForKey:@"vAutoCapsMacro"];
-    self.AutoCapsMacro.state = value ? NSControlStateValueOn : NSControlStateValueOff;
     
     value = [[NSUserDefaults standardUserDefaults] integerForKey:@"vShowIconOnDock"];
     self.ShowIconOnDock.state = value ? NSControlStateValueOn : NSControlStateValueOff;

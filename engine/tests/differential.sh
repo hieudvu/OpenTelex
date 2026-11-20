@@ -7,9 +7,7 @@
 # for identical output. It fails when the new engine
 #   1. types fewer real syllables right than the legacy one, or types one wrong
 #      that the legacy one gets right and that is not listed in allowed-regressions.tsv;
-#   2. changes more English words than the legacy one;
-#   3. the app's bridge (EngineBridge.cpp + the static library) types anything
-#      differently from the engine itself.
+#   2. changes more English words than the legacy one.
 # Every difference is still written to build/differential/<set>-<corpus>.diff for review.
 #
 # Usage: engine/tests/differential.sh [option-set …]
@@ -37,12 +35,7 @@ flags() {
 
 clang++ -std=gnu++17 -O1 -w -I"$ROOT/legacy-engine" "$ROOT/engine/oracle/oracle.cpp" \
   "$ROOT"/legacy-engine/{Engine,Vietnamese,Macro,SmartSwitchKey,ConvertTool}.cpp -o "$OUT/oracle"
-(cd "$ROOT/engine" && cargo build -q --release --example typer --lib)
-# The same harness linked with the app's bridge (macos/OpenTelex/EngineBridge.cpp) and the
-# Rust library: it must type exactly what the typer types, or the app is not the engine we test.
-clang++ -std=gnu++17 -O1 -w -I"$ROOT/legacy-engine" -I"$ROOT/engine/include" "$ROOT/engine/oracle/oracle.cpp" \
-  "$ROOT/macos/OpenTelex/EngineBridge.cpp" "$ROOT"/legacy-engine/{Vietnamese,Macro,SmartSwitchKey,ConvertTool}.cpp \
-  "$ROOT/engine/target/release/libopentelex_engine.a" -o "$OUT/bridge"
+(cd "$ROOT/engine" && cargo build -q --release --example typer)
 TYPER="$ROOT/engine/target/release/examples/typer"
 python3 "$ROOT/engine/tests/gen_corpus.py" "$OUT/corpus" "$ROOT/engine/tests/golden/syllables.tsv" >/dev/null
 ALLOWED="$ROOT/engine/tests/allowed-regressions.tsv"
@@ -56,10 +49,6 @@ for set in "${SETS[@]}"; do
     "$OUT/oracle" $F < "$corpus" > "$OUT/$name.legacy"
     # shellcheck disable=SC2086
     "$TYPER" $F < "$corpus" > "$OUT/$name.new"
-    # shellcheck disable=SC2086
-    if ! "$OUT/bridge" $F < "$corpus" | cmp -s - "$OUT/$name.new"; then
-      echo "$name: the app bridge types differently from the engine" >&2; FAIL=1
-    fi
     paste "$OUT/$name.legacy" "$OUT/$name.new" | awk -F'\t' '$2 != $4 { print $1 "\t" $2 "\t" $4 }' > "$OUT/$name.diff"
     diffs=$(wc -l < "$OUT/$name.diff" | tr -d ' ')
     total=$(wc -l < "$corpus" | tr -d ' ')

@@ -16,8 +16,8 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `engine/` | Engine Telex viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`). App gọi qua `macos/OpenTelex/EngineBridge.cpp` |
-| `legacy-engine/` | Engine C++ của OpenKey: app không còn dùng `Engine.cpp`; giữ làm oracle cho differential test và các file phụ (`Vietnamese.cpp`, `SmartSwitchKey.cpp`) app vẫn link |
+| `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app. Event tap `macos/OpenTelex/OpenKey.m` gọi thẳng vào đây |
+| `legacy-engine/` | Engine C++ của OpenKey. App không dùng nữa; chỉ giữ làm oracle cho differential test |
 | `macos/` | App macOS. `project.yml` (XcodeGen) sinh ra `OpenTelex.xcodeproj` (không commit) |
 | `windows/` | Mã nguồn Windows gốc của OpenKey, chỉ để tham khảo. Không build, không CI, không phát hành |
 | `assets/app-icon/` | Icon "Mũ nổi": `.icon` Liquid Glass, `.icns` cho macOS 15, icon Vi/En. `build/` được commit |
@@ -43,7 +43,7 @@ make icons              # build lại icon (cần Chrome/Edge và Pillow)
 make test               # cargo test + differential test với engine C++ cũ
 ```
 
-Differential test (`engine/tests/differential.sh`) cho cùng chuỗi phím vào engine C++ cũ và engine Rust: engine mới phải gõ đúng ít nhất bằng số âm tiết thật mà engine cũ gõ đúng, không được hỏng âm tiết nào ngoài `engine/tests/allowed-regressions.tsv`, và không được biến đổi nhiều từ tiếng Anh hơn engine cũ. Nó cũng kiểm tra `EngineBridge.cpp` gõ y hệt engine, tức là app chạy đúng engine đã được test.
+Differential test (`engine/tests/differential.sh`) cho cùng chuỗi phím vào engine C++ cũ và engine Rust: engine mới phải gõ đúng ít nhất bằng số âm tiết thật mà engine cũ gõ đúng, không được hỏng âm tiết nào ngoài `engine/tests/allowed-regressions.tsv`, và không được biến đổi nhiều từ tiếng Anh hơn engine cũ.
 
 Ký bằng "Developer ID Application: Hieu Vu (S5PPDYUJ5F)" (`scripts/lib/signing-identity.sh` chọn chứng chỉ còn hạn lâu nhất; ghi đè bằng `OPENTELEX_SIGN_IDENTITY=<sha1>`). Notarize dùng profile notarytool `continuo-notary` (ghi đè bằng `NOTARY_PROFILE=`).
 

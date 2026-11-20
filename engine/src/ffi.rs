@@ -1,5 +1,8 @@
 //! C ABI. Kept deliberately small; see `include/opentelex_engine.h`.
 
+use std::ffi::{c_char, CStr};
+
+use crate::app_memory::AppMemory;
 use crate::session::{Action, Engine, Key, Modifiers};
 use crate::telex::{Method, Options};
 
@@ -159,4 +162,69 @@ pub unsafe extern "C" fn ot_engine_key(
     for (i, ch) in r.text.iter().enumerate() {
         out.text[i] = *ch as u32;
     }
+}
+
+/// The engine key for a macOS virtual key code (`kVK_*`, US positions).
+#[no_mangle]
+pub extern "C" fn ot_mac_key(keycode: u16) -> u32 {
+    crate::mac::key_from_keycode(keycode)
+}
+
+/// Per-app Vietnamese / English memory, loaded from the saved blob (may be NULL / 0).
+/// # Safety
+/// `data` points to `len` readable bytes, or is NULL.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_new(data: *const u8, len: usize) -> *mut AppMemory {
+    let m = if data.is_null() { AppMemory::default() } else { AppMemory::decode(std::slice::from_raw_parts(data, len)) };
+    Box::into_raw(Box::new(m))
+}
+
+/// # Safety
+/// `mem` from `ot_app_memory_new`, not used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_free(mem: *mut AppMemory) {
+    if !mem.is_null() {
+        drop(Box::from_raw(mem));
+    }
+}
+
+/// The value saved for `app` (bit 0: Vietnamese), or -1 if the app is new.
+/// # Safety
+/// `mem` from `ot_app_memory_new`; `app` a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_get(mem: *const AppMemory, app: *const c_char) -> i32 {
+    match (mem.as_ref(), cstr(app)) {
+        (Some(m), Some(a)) => m.get(a).map(i32::from).unwrap_or(-1),
+        _ => -1,
+    }
+}
+
+/// # Safety
+/// `mem` from `ot_app_memory_new`; `app` a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_set(mem: *mut AppMemory, app: *const c_char, value: u8) {
+    if let (Some(m), Some(a)) = (mem.as_mut(), cstr(app)) {
+        m.set(a, value);
+    }
+}
+
+/// Write the blob to save into `out` (capacity `cap`); returns its full size.
+/// Call with `out` NULL to get the size first.
+/// # Safety
+/// `mem` from `ot_app_memory_new`; `out` NULL or `cap` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_encode(mem: *const AppMemory, out: *mut u8, cap: usize) -> usize {
+    let Some(m) = mem.as_ref() else { return 0 };
+    let blob = m.encode();
+    if !out.is_null() && cap >= blob.len() {
+        std::ptr::copy_nonoverlapping(blob.as_ptr(), out, blob.len());
+    }
+    blob.len()
+}
+
+unsafe fn cstr<'a>(p: *const c_char) -> Option<&'a str> {
+    if p.is_null() {
+        return None;
+    }
+    CStr::from_ptr(p).to_str().ok()
 }

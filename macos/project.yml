@@ -28,10 +28,6 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-      - path: ../legacy-engine
-        excludes:
-          - platforms/win32.h
-          - Engine.cpp # replaced by OpenTelex/EngineBridge.cpp + the Rust engine
       - path: ../assets/app-icon/build/Assets.car
         buildPhase: resources
       - path: ../assets/app-icon/build/OpenTelexLegacy.icns
@@ -52,8 +48,6 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Developer ID Application"
         # Release builds are signed by scripts/build.sh (inside-out, with Sparkle).
-        CLANG_CXX_LANGUAGE_STANDARD: gnu++17
-        CLANG_CXX_LIBRARY: libc++
         CLANG_ENABLE_OBJC_ARC: YES
         CLANG_ENABLE_MODULES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""

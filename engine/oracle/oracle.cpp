@@ -1,5 +1,5 @@
 // Oracle: drives the legacy OpenKey C++ engine (legacy-engine/) outside the app,
-// applying its output to a text buffer exactly like macos/OpenTelex/OpenKey.mm does
+// applying its output to a text buffer exactly like the old macos/OpenTelex/OpenKey.mm did
 // (Unicode code table, no macros). Used by the Rust engine's differential tests.
 //
 // stdin : one test per line; each character is a key ('<' = backspace, '|' = mouse

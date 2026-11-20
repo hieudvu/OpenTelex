@@ -21,8 +21,6 @@
 +(NSString*)getBuildDate;
 +(void)showMessage:(NSWindow*)window message:(NSString*)msg subMsg:(NSString*)subMsg;
 
-+(BOOL)quickConvert;
-
 @end
 
 #endif /* OpenKeyManager_h */

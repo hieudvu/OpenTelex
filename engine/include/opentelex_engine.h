@@ -9,6 +9,7 @@
 #define OPENTELEX_ENGINE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -69,6 +70,20 @@ void ot_engine_temp_off_spelling(OTEngine *engine);
 /* Telex off for the rest of the current word. */
 void ot_engine_temp_off(OTEngine *engine);
 void ot_engine_key(OTEngine *engine, uint32_t key, bool shift, bool caps_lock, bool command, OTResult *out);
+
+/* The key for ot_engine_key from a macOS virtual key code (kVK_*, US positions). */
+uint32_t ot_mac_key(uint16_t keycode);
+
+/* Vietnamese / English remembered per app (bundle id). The saved blob is the
+ * one OpenKey stored in UserDefaults "smartSwitchKey". Values: bit 0 = Vietnamese. */
+typedef struct OTAppMemory OTAppMemory;
+OTAppMemory *ot_app_memory_new(const uint8_t *data, size_t len);
+void ot_app_memory_free(OTAppMemory *mem);
+/* -1 if the app has no saved value yet */
+int32_t ot_app_memory_get(const OTAppMemory *mem, const char *app);
+void ot_app_memory_set(OTAppMemory *mem, const char *app, uint8_t value);
+/* Writes the blob into out if cap is large enough; returns the blob size. */
+size_t ot_app_memory_encode(const OTAppMemory *mem, uint8_t *out, size_t cap);
 
 #ifdef __cplusplus
 }

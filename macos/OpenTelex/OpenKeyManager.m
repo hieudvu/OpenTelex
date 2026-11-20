@@ -15,7 +15,6 @@ extern CGEventRef OpenKeyCallback(CGEventTapProxy proxy,
                                   CGEventRef event,
                                   void *refcon);
 
-extern NSString* ConvertUtil(NSString* str);
 
 @interface OpenKeyManager ()
 
@@ -93,42 +92,11 @@ static CFRunLoopSourceRef runLoopSource;
 }
 
 +(NSArray*)getTableCodes {
-    return [[NSArray alloc] initWithObjects:
-            @"Unicode",
-            @"TCVN3 (ABC)",
-            @"VNI Windows",
-            @"Unicode tổ hợp",
-            @"Vietnamese Locale CP 1258", nil];
+    return @[@"Unicode"];
 }
 
 +(NSString*)getBuildDate {
     return [NSString stringWithUTF8String:__DATE__];
-}
-
-#pragma mark -Convert feature
-+(BOOL)quickConvert {
-    NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-    NSString *htmlString = [pasteboard stringForType:NSPasteboardTypeHTML];
-    NSString *rawString = [pasteboard stringForType:NSPasteboardTypeString];
-    bool converted = false;
-    if (htmlString != nil) {
-        htmlString = ConvertUtil(htmlString);
-        converted = true;
-    }
-    if (rawString != nil) {
-        rawString = ConvertUtil(rawString);
-        converted = true;
-    }
-    if (converted) {
-        [pasteboard clearContents];
-        if (htmlString != nil)
-            [pasteboard setString:htmlString forType:NSPasteboardTypeHTML];
-        if (rawString != nil)
-            [pasteboard setString:rawString forType:NSPasteboardTypeString];
-        
-        return YES;
-    }
-    return NO;
 }
 
 +(void)showMessage:(NSWindow*)window message:(NSString*)msg subMsg:(NSString*)subMsg {

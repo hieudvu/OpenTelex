@@ -19,16 +19,11 @@
 -(void)askPermission;
 
 -(void)onInputTypeSelectedIndex:(int)index;
--(void)onCodeTableChanged:(int)index;
 
 -(void)setRunOnStartup:(BOOL)val;
 -(void)loadDefaultConfig;
 
 -(void)setGrayIcon:(BOOL)val;
-
--(void)onMacroSelected;
--(void)onQuickConvert;
--(void)setQuickConvertString;
 
 -(void)showIconOnDock:(BOOL)val;
 
