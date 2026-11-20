@@ -132,7 +132,14 @@ if ! grep -q "status: Accepted" "$LOG"; then
   echo "!! notarization failed" >&2; exit 1
 fi
 rm -f "$ZIP"
-xcrun stapler staple "$APP"
+# The ticket can take a minute to reach Apple's CDN after "Accepted"
+# (stapler: CloudKit "Record not found"), so retry before giving up.
+for try in 1 2 3 4 5 6 7 8 9 10; do
+  xcrun stapler staple "$APP" > "$DERIVED/staple.log" 2>&1 && break
+  [ "$try" = 10 ] && { cat "$DERIVED/staple.log"; echo "!! stapling failed" >&2; exit 1; }
+  echo "    ticket not available yet, retrying in 20s ($try/10)…"
+  sleep 20
+done
 xcrun stapler validate "$APP"
 SPCTL_OUT="$(spctl -a -vvv -t exec "$APP" 2>&1)" && SPCTL_STATUS=0 || SPCTL_STATUS=$?
 echo "$SPCTL_OUT"
