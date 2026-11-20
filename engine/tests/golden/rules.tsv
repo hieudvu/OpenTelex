@@ -1,0 +1,86 @@
+# Behaviour cases: options<TAB>keys<TAB>expected text
+# keys: '<' backspace, '|' mouse click, '\n' not used; uppercase = shift.
+# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, quickstart, quickend, upper, zfwj ("-" = defaults: Simple Telex 1)
+-	vieejt	việt
+-	vieetj	việt
+-	vietej	việt
+-	nguoiwf	người
+-	nguwowif	người
+-	duowcj	dược
+-	ddaay	đây
+-	dayd	đay
+-	ddd	dd
+-	aaa	aa
+-	awa	â
+-	aww	aw
+-	hoaff	hoaf
+-	hoaffs	hoafs
+-	hoafz	hoa
+-	hoaf	hoà
+-	hoafn	hoàn
+-	thuys	thuý
+-	quas	quá
+-	gias	giá
+-	gif	gì
+-	gieengs	giếng
+-	quyts	quýt
+-	quyeenf	quyền
+-	khuyur	khuỷu
+-	ngoaos	ngoáo
+-	thuowr 	thuở 
+-	huow 	huơ 
+-	muaw	mưa
+-	oaw	oă
+-	hoawcj	hoặc
+-	tuyps	tuýp
+-	VIEEJT	VIỆT
+-	Vieejt	Việt
+-	ddAAY	đÂY
+-	class	class
+-	hello	hello
+-	windows	windows
+-	your	your
+-	Zoom	Zoom
+-	java	java
+-	test	tét
+-	vieetf	viêtf
+-	tuycs	tuycs
+-	w	w
+-	ww	ww
+-	[	[
+-	uw	ư
+-	hoaf<	ho
+-	hoaf<s	hó
+-	vieejt<	việ
+-	michj<j	micj
+-	discommendableness	dícommendableness
+-	vieet <j	việt
+-	tieeng vieejt	tiêng việt
+-	xin chaof	xin chào
+-	khoong. Ddi	không. Đi
+telex	w	ư
+telex	ww	w
+telex	[	ơ
+telex	]	ư
+telex	[[	[
+telex	thw	thư
+telex	windows	ưindows
+simple2	w	ư
+simple2	[	[
+oldtone	hoaf	hòa
+oldtone	thuys	thúy
+oldtone	hoafn	hoàn
+nospell	feature	featuẻ
+nospell	giaacs	giấc
+restore	tesst 	test 
+restore	vieejt 	việt 
+restore	Zooom 	Zooom 
+quicktelex	ccos	chó
+quicktelex	nnay	ngay
+quickstart	fanh 	phanh 
+quickstart	jang 	giang 
+quickend	hag 	hang 
+quickend	bak 	bach 
+upper	xin chaof. ban	xin chào. Ban
+zfwj	zoo	zô
+-	zoo	zoo

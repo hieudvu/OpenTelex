@@ -14,3 +14,6 @@ windows/OpenKey/.vs/
 windows/OpenKey/**/x64/
 windows/OpenKey/**/Debug/
 windows/OpenKey/**/Release/
+
+# Rust
+engine/target/

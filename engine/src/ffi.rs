@@ -1,0 +1,162 @@
+//! C ABI. Kept deliberately small; see `include/opentelex_engine.h`.
+
+use crate::session::{Action, Engine, Key, Modifiers};
+use crate::telex::{Method, Options};
+
+pub const OT_MAX_TEXT: usize = 64;
+
+pub const OT_KEY_BACKSPACE: u32 = 0x08;
+pub const OT_KEY_TAB: u32 = 0x09;
+pub const OT_KEY_ENTER: u32 = 0x0D;
+pub const OT_KEY_ESC: u32 = 0x1B;
+pub const OT_KEY_NAVIGATION: u32 = 0x110000;
+pub const OT_KEY_OTHER: u32 = 0x110001;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OTOptions {
+    /// 0 Telex, 1 Simple Telex 1, 2 Simple Telex 2
+    pub method: u8,
+    pub spell_check: u8,
+    pub modern_tone: u8,
+    pub quick_telex: u8,
+    pub restore_invalid: u8,
+    pub allow_zfwj: u8,
+    pub quick_start: u8,
+    pub quick_end: u8,
+    pub upper_first: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct OTResult {
+    /// 0 pass the key through, 1 replace, 2 replace then send the key
+    pub action: u8,
+    pub backspaces: u16,
+    pub len: u16,
+    /// UTF-32 code points, `len` of them.
+    pub text: [u32; OT_MAX_TEXT],
+}
+
+impl Default for OTResult {
+    fn default() -> Self {
+        OTResult { action: 0, backspaces: 0, len: 0, text: [0; OT_MAX_TEXT] }
+    }
+}
+
+impl From<OTOptions> for Options {
+    fn from(o: OTOptions) -> Options {
+        Options {
+            method: match o.method {
+                0 => Method::Telex,
+                2 => Method::SimpleTelex2,
+                _ => Method::SimpleTelex1,
+            },
+            spell_check: o.spell_check != 0,
+            modern_tone: o.modern_tone != 0,
+            quick_telex: o.quick_telex != 0,
+            restore_invalid: o.restore_invalid != 0,
+            allow_zfwj: o.allow_zfwj != 0,
+            quick_start: o.quick_start != 0,
+            quick_end: o.quick_end != 0,
+            upper_first: o.upper_first != 0,
+        }
+    }
+}
+
+/// Create an engine. Free it with `ot_engine_free`.
+#[no_mangle]
+pub extern "C" fn ot_engine_new() -> *mut Engine {
+    Box::into_raw(Box::new(Engine::new(Options::default())))
+}
+
+/// # Safety
+/// `engine` must come from `ot_engine_new` and not be used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_free(engine: *mut Engine) {
+    if !engine.is_null() {
+        drop(Box::from_raw(engine));
+    }
+}
+
+/// # Safety
+/// `engine` from `ot_engine_new`; `opts` a valid pointer.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_set_options(engine: *mut Engine, opts: *const OTOptions) {
+    if let (Some(e), Some(o)) = (engine.as_mut(), opts.as_ref()) {
+        e.opts = (*o).into();
+    }
+}
+
+/// Start over (mouse click, app switch, cursor moved by something else).
+/// # Safety
+/// `engine` from `ot_engine_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_reset(engine: *mut Engine) {
+    if let Some(e) = engine.as_mut() {
+        e.reset();
+    }
+}
+
+/// # Safety
+/// `engine` from `ot_engine_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_temp_off_spelling(engine: *mut Engine) {
+    if let Some(e) = engine.as_mut() {
+        e.temp_off_spelling();
+    }
+}
+
+/// # Safety
+/// `engine` from `ot_engine_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_temp_off(engine: *mut Engine) {
+    if let Some(e) = engine.as_mut() {
+        e.temp_off_engine();
+    }
+}
+
+/// Process one key-down.
+///
+/// `key`: a printable ASCII character (lowercase for letters) or one of the
+/// `OT_KEY_*` codes. `shift`, `caps_lock`, `command` (Command/Control/Option held).
+///
+/// # Safety
+/// `engine` from `ot_engine_new`; `out` a valid pointer.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_key(
+    engine: *mut Engine,
+    key: u32,
+    shift: bool,
+    caps_lock: bool,
+    command: bool,
+    out: *mut OTResult,
+) {
+    let (Some(e), Some(out)) = (engine.as_mut(), out.as_mut()) else { return };
+    *out = OTResult::default();
+    let k = match key {
+        OT_KEY_BACKSPACE => Key::Backspace,
+        OT_KEY_TAB => Key::Tab,
+        OT_KEY_ENTER => Key::Enter,
+        OT_KEY_ESC => Key::Esc,
+        OT_KEY_NAVIGATION => Key::Navigation,
+        c if (0x20..0x7F).contains(&c) => Key::Char(char::from_u32(c).unwrap()),
+        _ => Key::Other,
+    };
+    let r = e.key(k, Modifiers { shift, caps_lock, command });
+    if r.text.len() > OT_MAX_TEXT {
+        // never happens with real words; give up on this word rather than send half of it
+        e.reset();
+        return;
+    }
+    out.action = match r.action {
+        Action::Pass => 0,
+        Action::Replace => 1,
+        Action::ReplaceThenKey => 2,
+    };
+    out.backspaces = r.backspaces as u16;
+    out.len = r.text.len() as u16;
+    for (i, ch) in r.text.iter().enumerate() {
+        out.text[i] = *ch as u32;
+    }
+}

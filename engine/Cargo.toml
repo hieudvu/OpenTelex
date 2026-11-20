@@ -1,0 +1,20 @@
+[package]
+name = "opentelex-engine"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Telex input engine for OpenTelex (replaces the legacy OpenKey C++ engine)"
+publish = false
+
+[lib]
+name = "opentelex_engine"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = 3
+
+[profile.dev]
+panic = "abort"

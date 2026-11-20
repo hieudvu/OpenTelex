@@ -1,0 +1,7 @@
+# Real syllables the legacy engine types and the new one deliberately does not.
+# set<TAB>keys<TAB>why (only the first two columns are matched)
+nospell	eeke	êke: a two-syllable loanword typed as one; ^ is only applied within the last vowel group
+nospell	ooboa	ôboa: same (two syllables typed as one)
+nospell	saambanh	sâmbanh: same
+quick	taka	taka: with quick end consonants "tak" reads as "tac", so "a" makes "tâk"
+oldtone	kuor	kuo is not Vietnamese; uo puts the tone where uô/ươ will carry it

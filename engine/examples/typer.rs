@@ -1,0 +1,33 @@
+//! Same interface as engine/oracle: one key sequence per line on stdin,
+//! prints "<input>\t<text>". Flags mirror the oracle's.
+use opentelex_engine::{type_keys, Engine, Method, Options};
+use std::io::{self, BufRead, Write};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut o = Options::default();
+    for kv in args.chunks(2) {
+        let (k, v) = (kv[0].as_str(), kv.get(1).map(|s| s.as_str()).unwrap_or(""));
+        let b = v == "1";
+        match k {
+            "--type" => o.method = match v { "telex" => Method::Telex, "simple2" => Method::SimpleTelex2, _ => Method::SimpleTelex1 },
+            "--spelling" => o.spell_check = b,
+            "--modern" => o.modern_tone = b,
+            "--quick-telex" => o.quick_telex = b,
+            "--restore" => o.restore_invalid = b,
+            "--zfwj" => o.allow_zfwj = b,
+            "--quick-start" => o.quick_start = b,
+            "--quick-end" => o.quick_end = b,
+            "--upper-first" => o.upper_first = b,
+            _ => panic!("unknown flag {k}"),
+        }
+    }
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let mut e = Engine::new(o);
+        writeln!(out, "{}\t{}", line, type_keys(&mut e, &line)).unwrap();
+    }
+}
