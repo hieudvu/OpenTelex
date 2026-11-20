@@ -369,6 +369,7 @@ extern int vPerformLayoutCompat;
 - (IBAction)onCheckNewVersionOnStartup:(NSButton *)sender {
     NSInteger val = sender.state == NSControlStateValueOn ? 0 : 1;
     [[NSUserDefaults standardUserDefaults] setInteger:val forKey:@"DontCheckUpdate"];
+    [appDelegate setAutomaticallyChecksForUpdates:(val == 0)];
 }
 
 - (IBAction)onFixChromiumBrowser:(NSButton *)sender {
@@ -510,7 +511,7 @@ extern int vPerformLayoutCompat;
 }
 
 - (IBAction)onHomePageLink:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL: [NSURL URLWithString:@"https://open-key.org"]];
+    [[NSWorkspace sharedWorkspace] openURL: [NSURL URLWithString:@"https://github.com/hieudvu/OpenTelex"]];
 }
 
 - (IBAction)onFanpageLink:(id)sender {
@@ -522,17 +523,11 @@ extern int vPerformLayoutCompat;
 }
 
 - (IBAction)onSourceCode:(id)sender {
-  [[NSWorkspace sharedWorkspace] openURL: [NSURL URLWithString:@"https://github.com/tuyenvm/OpenKey"]];
+  [[NSWorkspace sharedWorkspace] openURL: [NSURL URLWithString:@"https://github.com/hieudvu/OpenTelex"]];
 }
 
 - (IBAction)onCheckNewVersionButton:(id)sender {
-    self.CheckNewVersionButton.title = @"Đang kiểm tra...";
-    self.CheckNewVersionButton.enabled = false;
-    
-    [OpenKeyManager checkNewVersion:self.view.window callbackFunc:^{
-        self.CheckNewVersionButton.enabled = true;
-        self.CheckNewVersionButton.title = @"Kiểm tra bản mới...";
-    }];
+    [appDelegate checkForUpdates:sender];
 }
 
 @end

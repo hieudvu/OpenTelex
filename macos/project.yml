@@ -1,0 +1,73 @@
+# Generate the Xcode project with:  xcodegen generate --spec macos/project.yml
+# The generated OpenTelex.xcodeproj is not committed.
+name: OpenTelex
+options:
+  bundleIdPrefix: dev.hieuvd
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: false
+  developmentLanguage: vi
+
+settings:
+  base:
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "60"
+    DEVELOPMENT_TEAM: S5PPDYUJ5F
+
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    majorVersion: "2.9.0"
+
+targets:
+  OpenTelex:
+    type: application
+    platform: macOS
+    sources:
+      - path: OpenTelex
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: ../legacy-engine
+        excludes:
+          - platforms/win32.h
+      - path: ../assets/app-icon/build/Assets.car
+        buildPhase: resources
+      - path: ../assets/app-icon/build/OpenTelexLegacy.icns
+        buildPhase: resources
+    dependencies:
+      - package: Sparkle
+    settings:
+      base:
+        PRODUCT_NAME: OpenTelex
+        PRODUCT_BUNDLE_IDENTIFIER: dev.hieuvd.opentelex
+        INFOPLIST_FILE: OpenTelex/Info.plist
+        CODE_SIGN_ENTITLEMENTS: OpenTelex/OpenTelex.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        # Release builds are signed by scripts/build.sh (inside-out, with Sparkle).
+        CLANG_CXX_LANGUAGE_STANDARD: gnu++17
+        CLANG_CXX_LIBRARY: libc++
+        CLANG_ENABLE_OBJC_ARC: YES
+        CLANG_ENABLE_MODULES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        COMBINE_HIDPI_IMAGES: YES
+        DEAD_CODE_STRIPPING: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        GCC_WARN_INHIBIT_ALL_WARNINGS: NO
+      configs:
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: "arm64 x86_64"
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+
+schemes:
+  OpenTelex:
+    build:
+      targets:
+        OpenTelex: all
+    run:
+      config: Debug
+    archive:
+      config: Release

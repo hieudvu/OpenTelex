@@ -113,6 +113,12 @@ extern "C" {
         LOAD_DATA(vFixChromiumBrowser, vFixChromiumBrowser);
         
         LOAD_DATA(vPerformLayoutCompat, vPerformLayoutCompat);
+
+        // OpenTelex: Unicode only, no macros (gõ tắt).
+        vCodeTable = 0;
+        vUseMacro = 0;
+        vUseMacroInEnglishMode = 0;
+        vAutoCapsMacro = 0;
         
         myEventSource = CGEventSourceCreate(kCGEventSourceStatePrivate);
         pData = (vKeyHookState*)vKeyInit();
@@ -138,10 +144,7 @@ extern "C" {
         convertToolRemoveMark = [prefs boolForKey:@"convertToolRemoveMark"];
         convertToolFromCode = [prefs integerForKey:@"convertToolFromCode"];
         convertToolToCode = [prefs integerForKey:@"convertToolToCode"];
-        convertToolHotKey = (int)[prefs integerForKey:@"convertToolHotKey"];
-        if (convertToolHotKey == 0) {
-            convertToolHotKey = EMPTY_HOTKEY;
-        }
+        convertToolHotKey = EMPTY_HOTKEY; // OpenTelex: no code-conversion tool
     }
     
     void RequestNewSession() {

@@ -16,6 +16,7 @@
 #import "ViewController.h"
 #import "OpenKeyManager.h"
 #import "MJAccessibilityUtils.h"
+#import <Sparkle/Sparkle.h>
 
 AppDelegate* appDelegate;
 extern ViewController* viewController;
@@ -26,7 +27,7 @@ extern void OnActiveAppChanged(void);
 
 //see document in Engine.h
 int vLanguage = 1;
-int vInputType = 0;
+int vInputType = 2; // vSimpleTelex1 (OpenTelex default)
 int vFreeMark = 0;
 int vCodeTable = 0;
 int vCheckSpelling = 1;
@@ -72,6 +73,7 @@ extern bool convertToolDontAlertWhenCompleted;
     NSWindowController *_aboutWC;
     
     NSStatusItem *statusItem;
+    SPUStandardUpdaterController *updaterController;
     NSMenu *theMenu;
     
     NSMenuItem* menuInputMethod;
@@ -179,10 +181,10 @@ extern bool convertToolDontAlertWhenCompleted;
     }
     [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"NonFirstTime"];
     
-    //check update if enable
+    //updates (Sparkle, appcast on GitHub Releases)
+    updaterController = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES updaterDelegate:nil userDriverDelegate:nil];
     NSInteger dontCheckUpdate = [[NSUserDefaults standardUserDefaults] integerForKey:@"DontCheckUpdate"];
-    if (!dontCheckUpdate)
-        [OpenKeyManager checkNewVersion:nil callbackFunc:nil];
+    updaterController.updater.automaticallyChecksForUpdates = !dontCheckUpdate;
     
     //correct run on startup
     NSInteger val = [[NSUserDefaults standardUserDefaults] integerForKey:@"RunOnStartup"];
@@ -201,46 +203,30 @@ extern bool convertToolDontAlertWhenCompleted;
 -(void) createStatusBarMenu {
     NSStatusBar *statusBar = [NSStatusBar systemStatusBar];
     statusItem = [statusBar statusItemWithLength:NSVariableStatusItemLength];
-    statusItem.button.image = [NSImage imageNamed:@"Status"];
-    statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
+    statusItem.button.image = [NSImage imageNamed:@"MenuBarVi"];
+    [statusItem.button.image setTemplate:YES];
     
     theMenu = [[NSMenu alloc] initWithTitle:@""];
     [theMenu setAutoenablesItems:NO];
     
-    menuInputMethod = [theMenu addItemWithTitle:@"Bật Tiếng Việt"
-                                                     action:@selector(onInputMethodSelected)
-                                              keyEquivalent:@""];
+    // OpenTelex: Telex family only, Unicode only, no macros / code conversion.
+    menuInputMethod = [theMenu addItemWithTitle:@"Gõ Tiếng Việt"
+                                         action:@selector(onInputMethodSelected)
+                                  keyEquivalent:@""];
     [theMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem* menuInputType = [theMenu addItemWithTitle:@"Kiểu gõ" action:nil keyEquivalent:@""];
-    
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    mnuUnicode = [theMenu addItemWithTitle:@"Unicode dựng sẵn" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuUnicode.tag = 0;
-    mnuTCVN = [theMenu addItemWithTitle:@"TCVN3 (ABC)" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuTCVN.tag = 1;
-    mnuVNIWindows = [theMenu addItemWithTitle:@"VNI Windows" action:@selector(onCodeSelected:) keyEquivalent:@""];
-    mnuVNIWindows.tag = 2;
-    NSMenuItem* menuCode = [theMenu addItemWithTitle:@"Bảng mã khác" action:nil keyEquivalent:@""];
-    
+
+    [theMenu addItemWithTitle:@"Cài đặt..." action:@selector(onControlPanelSelected) keyEquivalent:@","];
+    NSMenuItem* menuUpdate = [theMenu addItemWithTitle:@"Kiểm tra bản mới..." action:@selector(checkForUpdates:) keyEquivalent:@""];
+    menuUpdate.target = self;
+    [theMenu addItemWithTitle:@"Giới thiệu OpenTelex" action:@selector(onAboutSelected) keyEquivalent:@""];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Công cụ chuyển mã..." action:@selector(onConvertTool) keyEquivalent:@""];
-    mnuQuickConvert = [theMenu addItemWithTitle:@"Chuyển mã nhanh" action:@selector(onQuickConvert) keyEquivalent:@""];
-    
-    [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Bảng điều khiển..." action:@selector(onControlPanelSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Gõ tắt..." action:@selector(onMacroSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Giới thiệu" action:@selector(onAboutSelected) keyEquivalent:@""];
-    [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Thoát" action:@selector(terminate:) keyEquivalent:@"q"];
-    
-    
+
+    [theMenu addItemWithTitle:@"Thoát OpenTelex" action:@selector(terminate:) keyEquivalent:@"q"];
+
     [self setInputTypeMenu:menuInputType];
-    [self setCodeMenu:menuCode];
-    
+
     //set menu
     [statusItem setMenu:theMenu];
     
@@ -287,18 +273,18 @@ extern bool convertToolDontAlertWhenCompleted;
 
 -(void)loadDefaultConfig {
     vLanguage = 1; [[NSUserDefaults standardUserDefaults] setInteger:vLanguage forKey:@"InputMethod"];
-    vInputType = 0; [[NSUserDefaults standardUserDefaults] setInteger:vInputType forKey:@"InputType"];
+    vInputType = 2; [[NSUserDefaults standardUserDefaults] setInteger:vInputType forKey:@"InputType"];
     vFreeMark = 0; [[NSUserDefaults standardUserDefaults] setInteger:vFreeMark forKey:@"FreeMark"];
     vCheckSpelling = 1; [[NSUserDefaults standardUserDefaults] setInteger:vCheckSpelling forKey:@"Spelling"];
     vCodeTable = 0; [[NSUserDefaults standardUserDefaults] setInteger:vCodeTable forKey:@"CodeTable"];
-    vSwitchKeyStatus = DEFAULT_SWITCH_STATUS; [[NSUserDefaults standardUserDefaults] setInteger:vCodeTable forKey:@"SwitchKeyStatus"];
+    vSwitchKeyStatus = DEFAULT_SWITCH_STATUS; [[NSUserDefaults standardUserDefaults] setInteger:vSwitchKeyStatus forKey:@"SwitchKeyStatus"];
     vQuickTelex = 0; [[NSUserDefaults standardUserDefaults] setInteger:vQuickTelex forKey:@"QuickTelex"];
     vUseModernOrthography = 0; [[NSUserDefaults standardUserDefaults] setInteger:vUseModernOrthography forKey:@"ModernOrthography"];
     vRestoreIfWrongSpelling = 0; [[NSUserDefaults standardUserDefaults] setInteger:vRestoreIfWrongSpelling forKey:@"RestoreIfInvalidWord"];
     vFixRecommendBrowser = 1; [[NSUserDefaults standardUserDefaults] setInteger:vFixRecommendBrowser forKey:@"FixRecommendBrowser"];
-    vUseMacro = 1; [[NSUserDefaults standardUserDefaults] setInteger:vUseMacro forKey:@"UseMacro"];
+    vUseMacro = 0; [[NSUserDefaults standardUserDefaults] setInteger:vUseMacro forKey:@"UseMacro"];
     vUseMacroInEnglishMode = 0; [[NSUserDefaults standardUserDefaults] setInteger:vUseMacroInEnglishMode forKey:@"UseMacroInEnglishMode"];
-    vSendKeyStepByStep = 0;[[NSUserDefaults standardUserDefaults] setInteger:vUseMacroInEnglishMode forKey:@"SendKeyStepByStep"];
+    vSendKeyStepByStep = 0;[[NSUserDefaults standardUserDefaults] setInteger:vSendKeyStepByStep forKey:@"SendKeyStepByStep"];
     vUseSmartSwitchKey = 1;[[NSUserDefaults standardUserDefaults] setInteger:vUseSmartSwitchKey forKey:@"UseSmartSwitchKey"];
     vUpperCaseFirstChar = 0;[[NSUserDefaults standardUserDefaults] setInteger:vUpperCaseFirstChar forKey:@"UpperCaseFirstChar"];
     vTempOffSpelling = 0;[[NSUserDefaults standardUserDefaults] setInteger:vTempOffSpelling forKey:@"vTempOffSpelling"];
@@ -320,8 +306,28 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 -(void)setRunOnStartup:(BOOL)val {
-    CFStringRef appId = (__bridge CFStringRef)@"com.tuyenmai.OpenKeyHelper";
-    SMLoginItemSetEnabled(appId, val);
+    SMAppService *service = [SMAppService mainAppService];
+    NSError *error = nil;
+    if (val && service.status != SMAppServiceStatusEnabled) {
+        if (![service registerAndReturnError:&error])
+            NSLog(@"OpenTelex: login item register failed: %@", error);
+    } else if (!val && service.status == SMAppServiceStatusEnabled) {
+        if (![service unregisterAndReturnError:&error])
+            NSLog(@"OpenTelex: login item unregister failed: %@", error);
+    }
+}
+
+#pragma mark -Updates
+
+-(void)checkForUpdates:(id)sender {
+    if (updaterController == nil)
+        updaterController = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES updaterDelegate:nil userDriverDelegate:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+    [updaterController checkForUpdates:sender];
+}
+
+-(void)setAutomaticallyChecksForUpdates:(BOOL)val {
+    updaterController.updater.automaticallyChecksForUpdates = val;
 }
 
 -(void)setGrayIcon:(BOOL)val {
@@ -340,8 +346,6 @@ extern bool convertToolDontAlertWhenCompleted;
     [sub setAutoenablesItems:NO];
     mnuTelex = [sub addItemWithTitle:@"Telex" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
     mnuTelex.tag = 0;
-    mnuVNI = [sub addItemWithTitle:@"VNI" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
-    mnuVNI.tag = 1;
     mnuSimpleTelex1 = [sub addItemWithTitle:@"Simple Telex 1" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
     mnuSimpleTelex1.tag = 2;
     mnuSimpleTelex2 = [sub addItemWithTitle:@"Simple Telex 2" action:@selector(onInputTypeSelected:) keyEquivalent:@""];
@@ -364,21 +368,23 @@ extern bool convertToolDontAlertWhenCompleted;
 - (void) fillData {
     //fill data
     NSInteger intInputMethod = [[NSUserDefaults standardUserDefaults] integerForKey:@"InputMethod"];
-    NSInteger grayIcon = [[NSUserDefaults standardUserDefaults] integerForKey:@"GrayIcon"];
     if (intInputMethod == 1) {
         [menuInputMethod setState:NSControlStateValueOn];
-        statusItem.button.image = [NSImage imageNamed:@"Status"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
     } else {
         [menuInputMethod setState:NSControlStateValueOff];
-        statusItem.button.image = [NSImage imageNamed:@"StatusEng"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlightedEng"];
     }
+    // Vi / En template icons (assets/app-icon/Assets.xcassets), tinted by the system on 15/26/27
+    NSImage *icon = [NSImage imageNamed:(intInputMethod == 1 ? @"MenuBarVi" : @"MenuBarEn")];
+    [icon setTemplate:YES];
+    statusItem.button.image = icon;
+    statusItem.button.alternateImage = nil;
     vLanguage = (int)intInputMethod;
     
     NSInteger intInputType = [[NSUserDefaults standardUserDefaults] integerForKey:@"InputType"];
+    if (intInputType < 0 || intInputType == 1 || intInputType > 3) { // VNI dropped -> Simple Telex 1
+        intInputType = 2;
+        [[NSUserDefaults standardUserDefaults] setInteger:intInputType forKey:@"InputType"];
+    }
     [mnuTelex setState:NSControlStateValueOff];
     [mnuVNI setState:NSControlStateValueOff];
     [mnuSimpleTelex1 setState:NSControlStateValueOff];
@@ -399,7 +405,8 @@ extern bool convertToolDontAlertWhenCompleted;
     if (vSwitchKeyStatus == 0)
         vSwitchKeyStatus = DEFAULT_SWITCH_STATUS;
     
-    NSInteger intCode = [[NSUserDefaults standardUserDefaults] integerForKey:@"CodeTable"];
+    NSInteger intCode = 0; // Unicode only
+    [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"CodeTable"];
     [mnuUnicode setState:NSControlStateValueOff];
     [mnuTCVN setState:NSControlStateValueOff];
     [mnuVNIWindows setState:NSControlStateValueOff];
@@ -451,6 +458,7 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 - (void)onInputTypeSelectedIndex:(int)index {
+    if (index < 0 || index == 1 || index > 3) index = 2; // VNI dropped
     [[NSUserDefaults standardUserDefaults] setInteger:index forKey:@"InputType"];
     vInputType = index;
     [self fillData];
@@ -458,6 +466,7 @@ extern bool convertToolDontAlertWhenCompleted;
 }
 
 - (void)onCodeTableChanged:(int)index {
+    index = 0; // Unicode only
     [[NSUserDefaults standardUserDefaults] setInteger:index forKey:@"CodeTable"];
     vCodeTable = index;
     [self fillData];
