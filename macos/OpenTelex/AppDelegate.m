@@ -214,7 +214,7 @@ int vFixChromiumBrowser = 0; //new on version 2.0
     // habits learned on this Mac (engine/src/learn.rs)
     mnuLearn = [theMenu addItemWithTitle:@"Học thói quen gõ" action:@selector(onLearnSelected) keyEquivalent:@""];
     mnuLearn.target = self;
-    mnuLearn.toolTip = @"Một lỗi gõ bạn sửa lại ba lần sẽ được tự sửa từ đó về sau. Một từ bạn bấm ⌫ hai lần để trả lại hai lần sẽ được để nguyên. Chỉ lưu trên máy này.";
+    mnuLearn.toolTip = @"Một lỗi gõ bạn sửa lại ba lần sẽ được tự sửa từ đó về sau. Một từ bạn bấm ⌫ hai lần để trả lại hai lần sẽ được để nguyên (cả tên riêng như kaya). Từ có trong hai thứ tiếng (car, test) được nhớ theo từ đứng trước. Chỉ lưu trên máy này.";
     NSMenuItem* mnuLearned = [theMenu addItemWithTitle:@"Đã học" action:nil keyEquivalent:@""];
     menuLearned = [[NSMenu alloc] initWithTitle:@"Đã học"];
     menuLearned.delegate = self;
@@ -395,7 +395,9 @@ int vFixChromiumBrowser = 0; //new on version 2.0
         if (e[3].integerValue < 3) continue; // still learning
         NSString *title = [e[1] isEqualToString:@"f"]
             ? [NSString stringWithFormat:@"%@ → %@", e[0], e[2]]
-            : [NSString stringWithFormat:@"%@ — để nguyên", e[0]];
+            : [e[1] isEqualToString:@"k"]
+            ? [NSString stringWithFormat:@"%@ — giữ đúng phím gõ", e[0]]
+            : [NSString stringWithFormat:@"%@ — không tự sửa", e[0]];
         NSMenuItem *item = [menu addItemWithTitle:title action:@selector(onForgetLearned:) keyEquivalent:@""];
         item.target = self;
         item.representedObject = e[0];

@@ -140,7 +140,26 @@ defaults	Khogn <<<<<<Khoong Khogn <<<<<<Khoong Khogn <<<<<<Khoong Khogn 	Không 
 # a repair into an unrelated word teaches nothing
 defaults	khogn <<<<<<xin khogn <<<<<<xin khogn <<<<<<xin khogn 	xin xin xin khogn 
 # learning: undoing a fix twice leaves those keys alone
-defaults	test << test << test 	tét tét tét 
+defaults	nguwowf << nguwowf << nguwowf 	ngườ ngườ ngườ 
+# a word in both languages ("test", tét) is learned per word before it; everywhere takes more
+defaults	test << test << test << test << test 	tét tét tét tét tét 
+# learning context: after two repairs "đi car" stays car, "cả nhà" is still cả
+defaults	ddi car <<<carr ddi car <<<carr ddi car car nhaf 	đi car đi car đi car cả nhà 
+# learning a word of one's own: a rare syllable from foreign-looking keys gives the keys back on Backspace twice
+defaults	di kaya << di kaya << di kaya 	di kaya di kaya di kaya 
+defaults	di kaya <<	di kaya
+# a doubled tone key that makes a far commoner English word: car (not the name Carr); off stays off
+defaults	carr 	car 
+defaults	off 	off 
 defaults	test << test 	tét test 
 # and undoing a learned fix turns it off
 defaults	khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn << khogn 	không không không không khogn khogn 
+# English word pairs (tests/gen_pairs.py): "did you", "my car", "the bus" stay English
+defaults	Did you know 	Did you know 
+defaults	my car 	my car 
+defaults	the bus 	the bus 
+defaults	ddi xe bus 	đi xe bú 
+# keys that make a real word ("vij" is vị) are fixed only after the word they were repaired after
+defaults	ddax vij <<<bij ddax vij <<<bij ddax vij mufi vij vij 	đã bị đã bị đã bị mùi vị vị 
+# a Backspace-twice undo that the person then retypes teaches nothing ("ex" stays English)
+defaults	ex <<<sex ex <<<sex ex <<<sex ex 	sẽ sẽ sẽ ex 

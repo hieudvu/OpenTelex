@@ -26,17 +26,24 @@ Phần thiết kế bên dưới vẫn giữ để tham khảo. Đây là nhữn
   - Lần ⌫ đầu xoá dấu cách. Lần thứ hai trả lại đúng chữ Telex đã gõ và giữ nguyên chữ đó.
   - Nếu gõ tiếp sau lần ⌫ đầu thì tiếp tục từ chữ trước khi sửa.
 - **Thứ tự phím.** Người Việt thường gõ dấu thanh ở cuối từ (`lits`) và gõ đúp nguyên âm ngay lập tức (`maang`). Vì vậy `list`, `trust`, `meme`, `manga` nghiêng về đọc là tiếng Anh. Chữ viết tắt in hoa (`UX`, `ROAS`) chỉ ra một âm tiết hiếm thì được giữ nguyên.
-- **Học thói quen** (`engine/src/learn.rs`, tuỳ chọn `learn`, menu "Học thói quen gõ", bật mặc định).
-  - **Sửa:** gõ sai (phím không ra từ Việt hay Anh nào), xoá lại rồi gõ lại thành một từ thật cách không quá 2 phím, được 1 điểm. Đủ 3 điểm thì những phím đó được tự sửa như autocorrect, và cũng hoàn tác được bằng ⌫⌫.
-  - **Để nguyên:** mỗi lần ⌫⌫ trả lại một từ đã sửa được 2 điểm, nên hai lần là đủ. Hoàn tác một từ máy đã học sửa sẽ tắt luôn quy tắc đó.
-  - Hai thói quen trừ điểm lẫn nhau. Điểm phai dần, mỗi 45 ngày không gặp mất 1 điểm. Lưu tối đa 2000 mục.
-  - **Chỉ lưu từng từ đơn và phím đã gõ** cho từ đó, trên máy này (UserDefaults `Learned`). Không lưu câu, không lưu cặp từ, không lưu gì có số hay ký hiệu. Ô mật khẩu không bao giờ tới được engine, vì macOS chặn event tap khi bật secure input.
+- **Học thói quen** (`engine/src/learn.rs`, tuỳ chọn `learn`, menu "Học thói quen gõ", bật mặc định). Mỗi người gõ một kiểu, nên máy học riêng cho từng người:
+  - **Sửa:** một chuỗi phím không ra từ nào, bị xoá rồi gõ lại thành một từ thật cách không quá 2 phím, được 1 điểm. Đủ 3 điểm thì những phím đó được tự sửa, và hoàn tác được bằng ⌫⌫.
+  - **Phím gõ ra một từ thật khác** (`vij` gõ cho bị, nhưng `vij` cũng là vị): **không bao giờ sửa ở mọi chỗ**, vì không được đổi một từ người đó thật sự muốn thành từ khác. Chỉ sửa sau đúng từ đứng trước đã được sửa ít nhất hai lần (`đã vij` → đã bị; `mùi vij` vẫn là mùi vị). Không có từ đứng trước (đầu dòng, sau dấu phẩy) thì không học. Mỗi lần giữ nguyên từ thật sau từ đó, hoặc ⌫⌫ bản sửa, thì phải sửa thêm ba lần nữa ở đó mới bật lại.
+  - **Để nguyên:** mỗi lần ⌫⌫ trả lại một từ đã sửa, **và người đó để nguyên chữ được trả lại**, thì được 2 điểm, nên hai lần là đủ. Nếu sau ⌫⌫ người đó xoá đi gõ từ khác thì không học gì. Hoàn tác một từ máy đã học sửa sẽ tắt luôn quy tắc đó.
+  - **Từ riêng** (tên, địa danh, tiếng lóng: `kaya`): Telex ra một âm tiết hiếm thì ⌫⌫ trả lại đúng phím đã gõ. Làm vậy hai lần (hoặc xoá và gõ lại y hệt) thì từ đó được giữ nguyên từ đó về sau.
+  - **Từ có trong hai thứ tiếng** (`car`/cả, `test`/tét): nhớ người đó muốn tiếng nào **sau từ đứng trước** (`đi car` khác `cả nhà`). Từ đứng trước chỉ được lưu dưới dạng băm có muối riêng của máy, không lưu chữ. Nhiều lần cùng một hướng thì nghiêng nhẹ về hướng đó ở mọi chỗ.
+  - **Kiểu gõ:** đếm người đó hay trượt kiểu nào (phím kề, thừa, sót, đảo) để ưu tiên kiểu sửa đó, và hay đặt dấu thanh ở cuối hay ngay sau nguyên âm. Người luôn đặt dấu ở cuối thì `list` càng chắc là tiếng Anh. Người hay đặt dấu sớm thì vẫn tính như người bình thường (đo được: hạ mức đó làm `host` ra hót, mất từ tiếng Anh nhiều hơn số từ Việt cứu được).
+  - Các thói quen trừ điểm lẫn nhau. Điểm phai dần, mỗi 45 ngày không gặp mất 1 điểm. Lưu tối đa 2000 thói quen và 4000 ngữ cảnh.
+  - **Chỉ lưu từng từ đơn và phím đã gõ** cho từ đó, trên máy này (UserDefaults `Learned`). Không lưu câu, không lưu gì có số hay ký hiệu. Ô mật khẩu không bao giờ tới được engine, vì macOS chặn event tap khi bật secure input.
   - Xem và xoá trong menu "Đã học": bấm một dòng để quên dòng đó, hoặc "Quên tất cả".
-  - Chưa làm: học từ vựng riêng (tên người, địa danh), và thống kê bigram riêng của từng người.
+  - Đo bằng `examples/learnsim.rs`: lỗi quen tay ra sai lần đầu từ 49,7% xuống 32,7%, không làm sai thêm từ tiếng Việt hay tiếng Anh nào (`engine/tests/bench/README.md`).
+- **Nhận ra từ nước ngoài** (`engine/tests/train_lang_model.py` → `src/data/lang_model.bin`, 16 KB): hồi quy logistic trên n-gram 1–4 ký tự của phím gõ, học từ mọi cách gõ Telex của các âm tiết và từ tiếng Anh. Phím đọc rõ là nước ngoài (`jira`, `infra`) thì không autocorrect. Nếu Telex lại ra một âm tiết gần như không ai viết thì giữ nguyên phím (`Sapa`).
+- **Cặp từ tiếng Anh** (`engine/tests/gen_pairs.py` → `src/data/en_pairs.bin`, 315 KB): 63 nghìn cặp hay đi liền nhau trong câu tiếng Anh của Tatoeba, chỉ những cặp có từ mà Telex đổi được. `Did you`, `a car`, `has been` nghiêng về tiếng Anh, cả với từ trước lẫn từ sau.
 - **Dữ liệu.**
   - FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0): 8083 âm tiết và 41105 từ tiếng Anh, nhúng vào binary.
   - Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và wordfreq (CC BY-SA 4.0), cộng thêm `engine/tests/english_extra.txt`.
   - Tạo lại bằng `engine/tests/gen_autocorrect_data.py`.
+  - Cặp từ tiếng Anh: câu tiếng Anh của Tatoeba (CC BY 2.0 FR). Bản hiện tại dựng từ 2,03 triệu câu (121/122 khối nén của bản export; khối hỏng bị bỏ).
 - **Tốc độ:** khoảng 0,3–0,4 ms mỗi lần hết từ (lần đầu khoảng 1 ms vì phải nạp dữ liệu).
 - **Đo đạc:** `engine/tests/bench/` (so với Vikey). Kết quả: `engine/tests/bench/README.md`.
   - Có lỗi trượt thì sửa được khoảng 45% số từ gõ trượt, nhiều hơn Vikey kèm TouchModel của iOS. App macOS của Vikey không sửa được (khoảng 1%).
@@ -47,9 +54,8 @@ Phần thiết kế bên dưới vẫn giữ để tham khảo. Đây là nhữn
   - property test với mọi tổ hợp tuỳ chọn;
   - differential set `smart`.
 - **Chưa làm:**
-  - bigram (loại B);
-  - tự học;
-  - các va chạm như `Did` → Đi đầu câu, `car` → cả, `been` → bên.
+  - bigram tiếng Việt (chưa có nguồn câu tiếng Việt đủ lớn với giấy phép rõ ràng);
+  - từ có trong hai thứ tiếng đứng sau một từ tiếng Việt (`có beer` → bể) vẫn ra tiếng Việt.
 
 ## 0. Engine cũ đang làm gì (mốc so sánh)
 

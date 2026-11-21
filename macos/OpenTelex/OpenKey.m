@@ -143,7 +143,7 @@ static void SaveLearnedIfChanged(void) {
     if (_engine && ot_engine_learned_take_dirty(_engine)) SaveLearned();
 }
 
-/** What was learned, strongest first: each @[keys, @"p" or @"f", word, points]. */
+/** What was learned, strongest first: each @[keys, @"p", @"f" or @"k", word, points]. */
 NSArray<NSArray<NSString *> *> *LearnedEntries(void) {
     NSMutableArray *out = [NSMutableArray array];
     if (!_engine) return out;
@@ -156,7 +156,8 @@ NSArray<NSArray<NSString *> *> *LearnedEntries(void) {
     NSArray *lines = [text componentsSeparatedByString:@"\n"];
     for (NSUInteger i = 1; i < lines.count; i++) {
         NSArray *f = [lines[i] componentsSeparatedByString:@"\t"];
-        if (f.count >= 4) [out addObject:@[f[0], f[1], f[2], f[3]]];
+        // habit lines only (not the "@" contexts or "=" style lines)
+        if (f.count >= 4 && [@[@"p", @"f", @"k"] containsObject:f[1]]) [out addObject:@[f[0], f[1], f[2], f[3]]];
     }
     return out;
 }

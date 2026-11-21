@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keystrokes for a mixed Vietnamese/English text, typed the way people type Telex.
 
-usage: prep.py corpus.txt... [--typos RATE] [--seed N] > units.tsv
+usage: prep.py corpus.txt... [--typos RATE] [--seed N] [--person] > units.tsv
 
 How the simulated person types a Vietnamese word:
   - a hat, horn, breve or đ right after its letter (aa, ow, aw, dd); ươ is "uwow" or "uow"
@@ -10,6 +10,11 @@ How the simulated person types a Vietnamese word:
     the last vowel of the word (15%)
   - with --typos RATE, that share of Vietnamese words gets one slip: a key next to the right one
     (60%), a key left out (20%) or a key pressed twice (20%)
+With --person, one particular person instead (for the learning benchmark, examples/learnsim.rs):
+  - 40 of the commonest Vietnamese words each have a slip of their own that this person makes
+    7 times in 10 (always the same one: khoong typed khogn)
+  - the tone key goes early (straight after its vowel) 4 times in 5
+  - each W line gets a sixth field: the keys typed without any slip
 English words, names and anything without Vietnamese letters are typed as written. Every word
 keeps what the person meant, so an engine that repairs a slip gets it right.
 
@@ -40,9 +45,11 @@ def side_keys(c):
 
 
 class Typist:
-    def __init__(self, seed, slip_rate):
+    def __init__(self, seed, slip_rate, habits=None, tone_early=None):
         self.rng = random.Random(seed)
         self.slip_rate = slip_rate
+        self.habits = habits or {}
+        self.tone_early = tone_early
 
     def chunks(self, word):
         """One chunk of keys per letter, with whether the letter is a vowel; and the tone key
@@ -82,6 +89,9 @@ class Typist:
             key, at = tone
             roll = self.rng.random()
             vowels = [i for i, c in enumerate(chunks) if c[:1].lower() in 'aeiouy']
+            if self.tone_early is not None:
+                # this person: straight after the vowel (tone_early of the time), else last
+                roll = 0.7 if roll < self.tone_early else 0.0
             if roll < 0.6:
                 chunks.append(key)
             elif roll < 0.85:
@@ -119,11 +129,16 @@ class Typist:
                 if keys is None or not keys.isascii():
                     yield 'S\t '
                     continue
-                slipped = 0
-                if self.slip_rate and self.rng.random() < self.slip_rate:
+                clean, slipped = keys, 0
+                habit = self.habits.get(token.lower())
+                if habit and self.rng.random() < 0.7:
+                    keys = habit if token.islower() else habit[0].upper() + habit[1:]
+                    slipped = int(keys != clean)
+                elif self.slip_rate and self.rng.random() < self.slip_rate:
                     new = self.slip(keys)
                     slipped, keys = int(new != keys), new
-                yield f'W\t{keys}\t1\t{token}\t{slipped}'
+                extra = f'\t{clean}' if self.habits else ''
+                yield f'W\t{keys}\t1\t{token}\t{slipped}{extra}'
         yield 'N'
 
 
@@ -132,8 +147,27 @@ def main():
     ap.add_argument('corpus', nargs='+')
     ap.add_argument('--typos', type=float, default=0.0)
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--person', action='store_true')
     a = ap.parse_args()
-    typist = Typist(a.seed, a.typos)
+    habits, tone_early = {}, None
+    if a.person:
+        # the commonest Vietnamese words of the corpus, each with this person's slip
+        counts = {}
+        for path in a.corpus:
+            for w in re.findall(r'[^\W\d_]+', open(path, encoding='utf-8').read()):
+                if not w.isascii() and w.islower():
+                    counts[w] = counts.get(w, 0) + 1
+        planner = Typist(a.seed + 1, 0)
+        for w, _ in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:40]:
+            keys = planner.keys_for(w)
+            if keys and len(keys) >= 3:
+                for _ in range(10):
+                    slip = planner.slip(keys)
+                    if slip != keys:
+                        habits[w] = slip
+                        break
+        tone_early = 0.8
+    typist = Typist(a.seed, a.typos, habits, tone_early)
     for path in a.corpus:
         with open(path, encoding='utf-8') as f:
             for line in f:

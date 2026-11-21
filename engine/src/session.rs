@@ -96,6 +96,21 @@ pub struct Engine {
     pub learned: Learned,
     /// The last word finished, while the next one may still be it typed again (a repair).
     last: Option<Finished>,
+    /// A fix just undone with Backspace twice: learned from when the word is finished as it was
+    /// put back.
+    undone: Option<Undone>,
+    /// The word before the current one (lowercase, "" if none or not just a space between).
+    before: String,
+}
+
+#[derive(Clone, Debug)]
+struct Undone {
+    start: usize,
+    keys: String,
+    /// what was put back, and the fix taken off (lowercase)
+    plain: String,
+    fixed: String,
+    before: String,
 }
 
 #[derive(Clone, Debug)]
@@ -105,8 +120,13 @@ struct Finished {
     keys: String,
     /// lowercase, as it was left on screen
     shown: String,
-    /// the keys made neither a Vietnamese nor an English word
-    typo: bool,
+    /// what Telex made of the keys (lowercase)
+    telex: String,
+    /// the keys are an English word and Telex made a Vietnamese one of them ("car": cả)
+    two_language: bool,
+    /// the keys made a real word as they were (Telex made a listed word, or they are English)
+    made_a_word: bool,
+    before: String,
 }
 
 #[derive(Clone, Debug)]
@@ -118,6 +138,8 @@ struct Undo {
     word: Word,
     keys: Vec<(char, bool)>,
     space_gone: bool,
+    /// the word before it (for what is learned when the fix is undone)
+    before: String,
 }
 
 #[derive(Clone, Debug)]
@@ -156,6 +178,8 @@ impl Engine {
             edited: false,
             learned: Learned::default(),
             last: None,
+            undone: None,
+            before: String::new(),
         }
     }
 
@@ -171,6 +195,8 @@ impl Engine {
         self.revisable = None;
         self.undo = None;
         self.last = None;
+        self.undone = None;
+        self.before.clear();
         self.new_word();
     }
 
@@ -276,6 +302,7 @@ impl Engine {
         let mut out = Output::pass();
         let revisable = self.revisable.take();
         self.undo = None;
+        let mut finished_text: Option<String> = None;
         if self.word_len > 0 {
             let start = self.line.len() - self.word_len;
             let old = self.word.render(&opts);
@@ -295,7 +322,7 @@ impl Engine {
                 if lang == r.to
                     && r.start + r.len + 1 == start
                     && self.line[r.start + r.len] == ' '
-                    && r.gap < crate::correct::next_word_lean()
+                    && r.gap < crate::correct::next_word_lean() + crate::correct::pair_lean(&r.other.iter().flat_map(|c| c.to_lowercase()).collect::<String>(), &text.iter().flat_map(|c| c.to_lowercase()).collect::<String>())
                 {
                     from = r.start;
                     tail = r.other.clone();
@@ -313,6 +340,19 @@ impl Engine {
                     word: self.word.clone(),
                     keys: self.keys.clone(),
                     space_gone: false,
+                    before: self.before.clone(),
+                });
+            } else if let Some(typed) = self.rare_telex_word(&opts, printable, &text) {
+                // "kaya" came out kây, a syllable hardly anyone writes: Backspace twice gives
+                // the keys back (and twice that, they are a word of this person's)
+                self.undo = Some(Undo {
+                    start,
+                    fixed: text.clone(),
+                    plain: typed,
+                    word: self.word.clone(),
+                    keys: self.keys.clone(),
+                    space_gone: false,
+                    before: self.before.clone(),
                 });
             }
             if self.line[from..] != tail[..] {
@@ -322,13 +362,18 @@ impl Engine {
             if printable == Some(' ') && !self.temp_off_engine {
                 self.revisable = self.revisable_word(&opts, start, &text);
             }
-            self.learn_from_word(&opts, printable, start, &old, &text);
+            self.learn_from_word(&opts, printable, start, &old, &text, smart);
             self.context = [lang, self.context[0]];
+            finished_text = Some(text.iter().flat_map(|c| c.to_lowercase()).collect());
         }
         if !matches!(printable, Some(' ' | ',' | ';' | ':' | '(' | ')' | '"' | '\'' | '-' | '.' | '?' | '!')) {
             // a new line or place: the words before say nothing
             self.context = [Context::None; 2];
         }
+        self.before = match (printable, &finished_text) {
+            (Some(' '), Some(t)) => t.clone(),
+            _ => String::new(),
+        };
         // upper case after ". " / Enter
         if self.opts.upper_first {
             self.upper = match (key, printable) {
@@ -344,6 +389,7 @@ impl Engine {
             None => {
                 self.line.clear();
                 self.last = None;
+                self.undone = None;
             }
         }
         out
@@ -358,27 +404,119 @@ impl Engine {
         ok.then(|| self.keys.iter().map(|&(c, _)| c).collect())
     }
 
-    /// A word typed again where the last one was: if that one was a typo and this one is a
-    /// real word close to it, that's the fix for those keys.
-    fn learn_from_word(&mut self, opts: &Options, printable: Option<char>, start: usize, old: &[char], text: &[char]) {
+    /// A word typed again where the last one was: what the person wanted for those keys.
+    /// - a typo, now a real word close to it: the fix for those keys (and the kind of slip)
+    /// - a two-language word, now the other reading: which one they mean after that word
+    /// - anything else, now exactly the keys typed the first time: a word of their own
+    ///
+    /// Also: a Vietnamese word kept as typed says where this person puts the tone key.
+    fn learn_from_word(&mut self, opts: &Options, printable: Option<char>, start: usize, old: &[char], text: &[char], smart: bool) {
         let last = self.last.take();
-        if !opts.learn || !matches!(printable, Some(' ' | ',' | '?' | '!')) || self.temp_off_engine {
+        if let Some(u) = self.undone.take() {
+            let shown: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
+            if opts.learn && u.start == start && shown == u.plain {
+                self.learn_from_undo(opts, &u);
+            }
+        }
+        if !opts.learn || !matches!(printable, Some(' ' | ',' | '?' | '!' | '.')) || self.temp_off_engine {
             return;
         }
         let Some(keys) = self.plain_keys() else { return };
         let lower = |t: &[char]| -> String { t.iter().flat_map(|c| c.to_lowercase()).collect() };
         let (old_l, shown) = (lower(old), lower(text));
-        let real = |w: &str| {
-            let chars: Vec<char> = w.chars().collect();
-            crate::correct::listed(&chars, opts) || crate::correct::is_english(w)
-        };
-        if let Some(l) = last {
-            if l.start == start && l.typo && l.keys != keys && shown != l.shown && real(&shown) && learn::distance(&l.keys, &keys, 2) <= 2 {
-                self.learned.add(&l.keys, Habit::Fix(shown.clone()), learn::RETYPE);
+        let listed = |w: &str| crate::correct::listed(&w.chars().collect::<Vec<_>>(), opts);
+        let real = |w: &str| listed(w) || crate::correct::is_english(w);
+        // the last word stayed as Telex made it, and the person went on: if a fix was learned
+        // for those keys after that word, the real word was meant there this time
+        if let Some(l) = last.as_ref().filter(|l| l.start != start && l.shown == l.telex) {
+            self.learned.add_word_fix(&l.before, &l.keys, &l.telex, false, 1);
+        }
+        if let Some(l) = last.filter(|l| l.start == start && shown != l.shown) {
+            if l.two_language && (shown == l.keys || shown == l.telex) {
+                // "car" came out cả and they made it "car" (or "test" stayed and they made it tét)
+                self.learned.add_context(&l.before, &l.keys, shown == l.keys, learn::CORRECTED);
+            } else if l.keys != keys && real(&shown) && learn::distance(&l.keys, &keys, 2) <= 2 {
+                // a typo, or keys that made some other word ("naf": nà, "lad", "tots": tót) when
+                // this person meant this one
+                if l.made_a_word {
+                    // "vij" is vị: only after this word
+                    self.learned.add_word_fix(&l.before, &l.keys, &shown, true, 1);
+                } else {
+                    self.learned.add(&l.keys, Habit::Fix(shown.clone()), learn::RETYPE);
+                }
+                if let Some(kind) = learn::slip_kind(&l.keys, &keys) {
+                    self.learned.add_slip(kind);
+                }
+            } else if l.keys == keys && shown == l.telex && l.shown != l.telex {
+                // a fix after this word came out, and they typed the same keys again for the real word
+                self.learned.add_word_fix(&l.before, &l.keys, &l.shown, false, learn::CORRECTED);
+            } else if shown == l.keys && !real(&shown) {
+                self.learned.add(&l.keys, Habit::Keys, learn::RETYPE);
             }
         }
-        let typo = !real(&keys) && !real(&old_l);
-        self.last = Some(Finished { start, keys, shown, typo });
+        // where this person puts the tone key and the hat: from Vietnamese words they keep
+        if !smart && !self.edited && !shown.is_ascii() && listed(&shown) && !crate::correct::is_english(&keys) {
+            let (early, late) = crate::correct::typing_order(&keys, &text.iter().flat_map(|c| c.to_lowercase()).collect::<Vec<_>>());
+            self.learned.add_style(early, late);
+        }
+        let two_language = self.two_language(&keys, &old_l, opts);
+        let made_a_word = listed(&old_l) || crate::correct::is_english(&keys);
+        self.last = Some(Finished { start, keys, shown, telex: old_l, two_language, made_a_word, before: self.before.clone() });
+    }
+
+    /// A fix was undone and the word left as it was put back.
+    fn learn_from_undo(&mut self, opts: &Options, u: &Undone) {
+        let keys = &u.keys;
+        if u.plain == *keys {
+            // the keys themselves: a word of their own ("kaya", not kây)
+            self.learned.add(keys, Habit::Keys, learn::UNDO);
+        } else if self.two_language(keys, &u.plain, opts) {
+            // a two-language word: what they meant depends on the word before
+            self.learned.add_context(&u.before, keys, false, learn::CORRECTED);
+        } else if self.learned.has_word_fix(&u.before, keys) {
+            // a fix learned after this word, for keys that make a real word: wrong here
+            self.learned.add_word_fix(&u.before, keys, &u.fixed, false, learn::CORRECTED);
+        } else {
+            self.learned.add(keys, Habit::Plain, learn::UNDO);
+        }
+    }
+
+    /// The keys as typed, if Telex made of them (`text`) a syllable rarer than one in a million
+    /// words and the keys don't read clearly as Vietnamese: maybe a word of their own.
+    fn rare_telex_word(&self, opts: &Options, printable: Option<char>, text: &[char]) -> Option<Vec<char>> {
+        if !opts.learn || self.temp_off_engine || self.pinned || !matches!(printable, Some(' ' | ',' | '?' | '!')) {
+            return None;
+        }
+        let keys = self.plain_keys()?;
+        let typed: Vec<char> = self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect();
+        if typed == text {
+            return None;
+        }
+        let lower: Vec<char> = text.iter().flat_map(|c| c.to_lowercase()).collect();
+        let rare = crate::correct::vietnamese_score(&lower, opts).is_some_and(|v| v < 0.0);
+        (rare && crate::correct::vietnamese_keys_score(&keys) < 4.0).then_some(typed)
+    }
+
+    /// The keys are an English word, and Telex made a different Vietnamese word of them.
+    fn two_language(&self, keys: &str, telex: &str, opts: &Options) -> bool {
+        keys != telex && crate::correct::is_english(keys) && crate::correct::listed(&telex.chars().collect::<Vec<_>>(), opts)
+    }
+
+    /// How much this person leans to English for these keys after the word before.
+    fn personal_lean(&self, opts: &Options, raw: &str) -> f32 {
+        if opts.learn {
+            self.learned.context_lean(&self.before, raw)
+        } else {
+            0.0
+        }
+    }
+
+    /// The current word's keys make a real word as they are: what Telex makes of them is a
+    /// Vietnamese word, or they are an English one.
+    fn keys_make_a_word(&self, opts: &Options, keys: &str) -> bool {
+        let open = self.word.open_uo();
+        let shown: Vec<char> = open.as_ref().unwrap_or(&self.word).render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+        crate::correct::listed(&shown, opts) || crate::correct::is_english(keys)
     }
 
     /// What this person taught the engine about the current word's keys.
@@ -387,17 +525,30 @@ impl Engine {
             return None;
         }
         let keys = self.plain_keys()?;
-        match self.learned.get(&keys)? {
-            Habit::Plain => Some(None),
-            Habit::Fix(w) if matches!(printable, Some(' ' | ',' | '?' | '!')) => {
-                let mut fixed: Vec<char> = w.chars().collect();
-                if self.keys[0].1 {
-                    let up: Vec<char> = fixed[0].to_uppercase().collect();
-                    fixed.splice(0..1, up);
-                }
-                Some(Some(fixed))
+        // (fixes also before a full stop: this person's own evidence, not a guess)
+        let ends = matches!(printable, Some(' ' | ',' | '?' | '!' | '.'));
+        let with_caps = |w: &str| {
+            let mut fixed: Vec<char> = w.chars().collect();
+            if self.keys[0].1 {
+                let up: Vec<char> = fixed[0].to_uppercase().collect();
+                fixed.splice(0..1, up);
             }
+            fixed
+        };
+        let habit = self.learned.get(&keys);
+        // keys that make a real word themselves ("vij" is vị) are fixed only after a word they
+        // were repaired after, never everywhere: a word the person meant must not become another
+        if !matches!(habit, Some(Habit::Plain | Habit::Keys)) && self.keys_make_a_word(opts, &keys) {
+            return match self.learned.word_fix(&self.before, &keys) {
+                Some(w) if ends => Some(Some(with_caps(w))),
+                _ => None,
+            };
+        }
+        match habit? {
+            Habit::Plain => Some(None),
+            Habit::Fix(w) if ends => Some(Some(with_caps(w))),
             Habit::Fix(_) => None,
+            Habit::Keys => Some(Some(self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect())),
         }
     }
 
@@ -422,7 +573,7 @@ impl Engine {
         }
         let typed: Vec<char> = self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect();
         let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
-        let lean = crate::correct::context_lean(&self.context);
+        let lean = crate::correct::context_lean(&self.context) + self.personal_lean(opts, &raw) + crate::correct::pair_lean(&self.before, &raw);
         // kept English: stays (going back to Vietnamese on the next word cost more than it fixed:
         // "cái test này" is common, "this nghiệm" is not)
         if typed == text {
@@ -430,7 +581,7 @@ impl Engine {
         }
         let lower: Vec<char> = text.iter().flat_map(|c| c.to_lowercase()).collect();
         // only at the start of a sentence or after English: "quên enable" stays
-        let margin = crate::correct::english_margin(&raw, &lower, lean, opts)?;
+        let margin = crate::correct::english_margin(&raw, &lower, lean, opts, &self.learned.style)?;
         (margin <= 0.0 && lean >= 0.0).then_some(Revisable { start, len: text.len(), other: typed, to: Context::English, gap: -margin })
     }
 
@@ -497,6 +648,17 @@ impl Engine {
             return None;
         }
         let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
+        // a doubled tone key took its mark back, and that is the English word: "carr" is car
+        // (not the rare name Carr), as "tesst" is test; "off" is still off
+        let shown_l: String = shown.iter().flat_map(|c| c.to_lowercase()).collect();
+        let telex_far_commoner = match (crate::correct::english_score(&shown_l), crate::correct::english_score(&raw)) {
+            (Some(t), Some(r)) => t - r > 4.0,
+            (Some(_), None) => true,
+            _ => false,
+        };
+        if telex_far_commoner && self.word.letters.len() < self.keys.len() {
+            return None;
+        }
         // doesn't, didn't, it's, there's: an apostrophe after an English word
         if printable == Some('\'') && (crate::correct::is_english(&raw) || crate::correct::is_english(&format!("{raw}t"))) {
             return Some(typed);
@@ -506,8 +668,12 @@ impl Engine {
         if self.keys.iter().all(|&(_, caps)| caps) && crate::correct::vietnamese_score(&lower, opts).is_some_and(|v| v < 0.0) {
             return Some(typed);
         }
-        let lean = crate::correct::context_lean(&self.context);
-        (crate::correct::english_margin(&raw, &lower, lean, opts)? > 0.0).then_some(typed)
+        // Sapa, Momo, kaya: no English word, but clearly foreign, and Telex made no common syllable
+        if !crate::correct::is_english(&raw) && crate::correct::keep_foreign(&raw, &lower, opts) {
+            return Some(typed);
+        }
+        let lean = crate::correct::context_lean(&self.context) + self.personal_lean(opts, &raw) + crate::correct::pair_lean(&self.before, &raw);
+        (crate::correct::english_margin(&raw, &lower, lean, opts, &self.learned.style)? > 0.0).then_some(typed)
     }
 
     /// What the finished word says about the language being written.
@@ -559,10 +725,13 @@ impl Engine {
             }
         }
         let raw: Vec<char> = self.keys.iter().map(|&(c, _)| c).collect();
-        if crate::correct::is_english(&raw.iter().collect::<String>()) {
+        let raw_s: String = raw.iter().collect();
+        // an English word, or keys that read clearly as some other foreign word: no slip
+        if crate::correct::is_english(&raw_s) || crate::correct::looks_foreign(&raw_s) {
             return None;
         }
-        let mut fixed = crate::correct::fix(&raw, opts)?;
+        let style = if opts.learn { self.learned.style } else { crate::learn::Style::default() };
+        let mut fixed = crate::correct::fix(&raw, opts, &style)?;
         if first_caps {
             let up: Vec<char> = fixed[0].to_uppercase().collect();
             fixed.splice(0..1, up);
@@ -581,9 +750,15 @@ impl Engine {
             } else if u.space_gone && self.line.len() == end && self.line[u.start..] == u.fixed[..] {
                 // undone: these keys are better left as Telex makes them (or the fix learned
                 // for them was wrong)
+                // learned only once the word is left like that (not when they go on to retype it)
                 if self.opts.learn && (2..=11).contains(&u.keys.len()) && u.keys.iter().all(|&(c, _)| c.is_ascii_lowercase()) {
-                    let keys: String = u.keys.iter().map(|&(c, _)| c).collect();
-                    self.learned.add(&keys, Habit::Plain, learn::UNDO);
+                    self.undone = Some(Undone {
+                        start: u.start,
+                        keys: u.keys.iter().map(|&(c, _)| c).collect(),
+                        plain: u.plain.iter().flat_map(|c| c.to_lowercase()).collect(),
+                        fixed: u.fixed.iter().flat_map(|c| c.to_lowercase()).collect(),
+                        before: u.before.clone(),
+                    });
                 }
                 self.last = None;
                 let out = self.replace_tail(u.start, u.plain.clone());

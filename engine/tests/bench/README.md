@@ -34,37 +34,53 @@ Tỉ lệ từ ra đúng.
 |---|---|---|---|---|---|
 | chat, 0% | Vikey | 99.80% | 99.84% | – | 99.75% |
 | | Vikey + touch | 99.78% | 99.84% | – | 99.70% |
-| | OpenTelex | **99.85%** | **99.85%** | – | **99.84%** |
+| | OpenTelex | **99.85%** | **99.84%** | – | **99.87%** |
 | chat, 3% | Vikey | 98.08% | 99.85% | 0.56% | 99.75% |
 | | Vikey + touch | 98.79% | 99.85% | 42.50% | 99.70% |
-| | OpenTelex | **98.88%** | 99.85% | **44.44%** | **99.84%** |
+| | OpenTelex | **98.89%** | 99.85% | **44.17%** | **99.87%** |
 | chat, 10% | Vikey | 94.32% | 99.80% | 0.70% | 99.76% |
 | | Vikey + touch | 96.79% | 99.83% | 45.65% | 99.71% |
-| | OpenTelex | **96.98%** | **99.86%** | **47.76%** | **99.84%** |
+| | OpenTelex | **96.99%** | **99.86%** | **47.67%** | **99.87%** |
 | synthetic, 0% | Vikey | **99.91%** | **99.92%** | – | **99.90%** |
 | | Vikey + touch | 99.90% | **99.92%** | – | 99.89% |
-| | OpenTelex | 99.87% | 99.90% | – | 99.84% |
+| | OpenTelex | 99.89% | 99.89% | – | 99.88% |
 | synthetic, 3% | Vikey | 98.46% | **99.91%** | 0.95% | **99.90%** |
 | | Vikey + touch | **99.05%** | 99.90% | 41.52% | 99.89% |
-| | OpenTelex | 99.03% | 99.90% | **42.30%** | 99.84% |
+| | OpenTelex | 99.04% | 99.89% | **42.07%** | 99.88% |
 | synthetic, 10% | Vikey | 94.89% | 99.90% | 1.09% | **99.90%** |
 | | Vikey + touch | **97.09%** | **99.91%** | 44.44% | 99.89% |
-| | OpenTelex | 97.08% | 99.89% | **44.94%** | 99.84% |
+| | OpenTelex | **97.09%** | 99.88% | **44.87%** | 99.88% |
 
 Đọc bảng:
 
 - Bộ chat: OpenTelex hơn cả hai cấu hình Vikey ở mọi cột, kể cả từ tiếng Anh.
-- Bộ synthetic: sửa được nhiều lỗi trượt hơn. Tổng thì ngang Vikey + TouchModel (kém 0,01–0,02%), vì từ tiếng Anh vẫn kém 0,05%:
-  - Chủ yếu là những từ có trong cả hai ngôn ngữ, như `Did` → Đi đầu câu, `car` → cả, `These` → Thể. Phần này cần thống kê cặp từ (bigram).
+- Bộ synthetic: sửa được nhiều lỗi trượt hơn. Tổng thì ngang Vikey + TouchModel (bằng ở 10%, kém 0,01% ở 3%), từ tiếng Anh vẫn kém 0,01–0,02%:
+  - Còn lại chủ yếu là từ có trong cả hai ngôn ngữ đứng sau một từ tiếng Việt (`có beer` → bể, `với theme` → thêm).
   - Gõ ⌫⌫ ngay sau từ thì lấy lại đúng phím đã gõ. Làm vậy hai lần thì máy nhớ và để nguyên từ đó (xem phần "Học thói quen").
 - Những gì đã giúp từ tiếng Anh:
   - Lấy tần suất cao hơn giữa phụ đề và `wordfreq`.
   - Trừ điểm cách gõ không giống người Việt: dấu thanh không đặt cuối (`list` → lít), mũ đặt muộn (`meme` → mêm).
   - Giữ nguyên chữ viết tắt in hoa (`UX`, `ROAS`).
+  - Cặp từ tiếng Anh hay đi liền nhau (`Did you`, `a car`, `has been`), từ câu tiếng Anh của Tatoeba (`tests/gen_pairs.py`): +0,01–0,03% từ tiếng Anh, tiếng Việt không đổi.
+  - Mô hình n-gram ký tự nhỏ (`tests/train_lang_model.py`, 16 KB) phân biệt phím của từ Việt với từ nước ngoài: `jira`, `infra` không bị autocorrect; `Sapa`, `Momo` giữ nguyên.
 - Ghi chú về cách tinh chỉnh:
   - Tham số được tinh chỉnh trên chính hai bộ này. Danh sách `tests/english_extra.txt` cố ý **không** chứa các từ lấy ra từ lỗi của benchmark.
   - Cả hai engine được đo trên cùng một bộ văn bản. Vikey cũng được tinh chỉnh trên chính bộ của nó.
-- Phần học thói quen không ảnh hưởng số liệu: benchmark không bấm ⌫.
+- Phần học thói quen gần như không ảnh hưởng số liệu ở bảng này (benchmark không bấm ⌫). Phần học được đo riêng ở dưới.
+
+## Học thói quen (`examples/learnsim.rs`)
+
+Một người giả lập (`prep.py --person`, bộ synthetic) có 40 lỗi trượt quen tay ở 40 từ hay gặp nhất, mỗi lỗi lặp 7/10 lần (luôn đúng một kiểu, như `khoong` → `khogn`), và đặt dấu thanh ngay sau nguyên âm 4/5 lần. Thấy từ ra sai thì người đó sửa như người thật: ⌫⌫, chưa đúng thì xoá và gõ lại không trượt. Đếm số từ ra sai **ngay lần đầu**:
+
+| | Lỗi quen tay | Tiếng Việt khác | Tiếng Anh |
+|---|---|---|---|
+| Không học | 5006 / 10067 (49,7%) | 54 / 33121 | 98 / 43850 |
+| Có học | 3289 / 10067 (32,7%) | 52 / 33121 | 97 / 43850 |
+
+- Bật học không làm sai thêm từ nào: cả tiếng Việt khác lẫn tiếng Anh đều ít lỗi hơn khi tắt học.
+- Gần như mọi lỗi quen tay còn sót đều gõ ra một từ thật khác (`vij` cho bị, mà `vij` cũng là vị). Lỗi nào không ra từ thật thì autocorrect đã sửa sẵn. Loại lỗi gõ ra từ thật chỉ được sửa **sau đúng từ đứng trước** đã sửa ít nhất hai lần (`đã vij` → đã bị). `mùi vij` vẫn là mùi vị. Mỗi lần người đó giữ nguyên từ thật sau từ đó thì việc sửa ở đó cần thêm ba lần nữa mới bật lại.
+- Bản trước sửa mọi chỗ (lỗi quen tay chỉ còn 3,3%), nhưng thỉnh thoảng biến một từ người đó thật sự muốn thành từ khác (khoảng 20 lần `vị` ra bị). Bản này bỏ cách đó: không được đổi một từ thật thành một từ khác.
+- Chạy: `python3 tests/bench/prep.py corpus.txt --person > person.units`, rồi `cargo run --release --example learnsim [nolearn] < person.units`.
 
 ## Kiểm chứng
 
@@ -77,4 +93,4 @@ Tỉ lệ từ ra đúng.
   - Không có bộ văn bản để riêng: tham số được chỉnh trên chính hai bộ này. Phần dành để test của Vikey không công khai.
   - Bộ synthetic do tác giả Vikey tạo bằng AI, nên chưa chắc giống cách người thật gõ.
 
-Các tuỳ chọn hữu ích của `examples/bench.rs`: `norestore`, `noautocorrect`, `noenglish`, và `pN=V` để đổi tham số `correct::PARAMS` (đơn vị 1/100) khi tinh chỉnh.
+Các tuỳ chọn hữu ích của `examples/bench.rs`: `norestore`, `noautocorrect`, `noenglish`, `nolearn`, và `pN=V` để đổi tham số `correct::PARAMS` (đơn vị 1/100) khi tinh chỉnh.
