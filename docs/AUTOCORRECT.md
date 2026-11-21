@@ -4,6 +4,53 @@ Viết lại theo `docs/AUTOCORRECT-REVIEW.md`. Mục tiêu: sửa lỗi gõ Tel
 
 Nguyên tắc số một: **sửa nhầm một từ tiếng Anh tệ hơn bỏ sót mười lỗi Telex.** Cùng một chuỗi phím phải luôn ra cùng một kết quả (trừ khi người dùng đã dạy khác, và điều đó hiện trong danh sách).
 
+## Trạng thái (2026-11-21): đã làm
+
+Phần thiết kế bên dưới vẫn giữ để tham khảo. Đây là những gì đang chạy trong engine Rust (`engine/src/correct.rs`, gọi từ `session.rs` khi hết từ). Hai tuỳ chọn mới đều **bật** mặc định: `autocorrect` ("Tự sửa lỗi gõ") và `keep_english` ("Giữ nguyên từ tiếng Anh").
+
+- **Sửa lỗi trượt (loại C, tự sửa luôn).** Một từ hết từ mà không phải âm tiết hợp lệ (hoặc có dấu mà không khớp chính xác) sẽ được thử mọi cách sửa cách nó một lỗi:
+  - các kiểu lỗi: sót một phím, thừa một phím (gõ đúp), nhầm sang phím kề, đảo hai phím;
+  - mỗi ứng viên được chấm bằng ln(tần suất) cộng chi phí của lỗi;
+  - chỉ sửa khi ứng viên tốt nhất đủ phổ biến và hơn ứng viên thứ hai một khoảng rõ ràng;
+  - ví dụ: `nguwowf` → người, `chuqa` → chưa.
+- **Điều kiện để thử sửa.**
+  - Hết từ bằng space , ? !
+  - Từ dài 3–11 phím, toàn chữ thường (chữ hoa chỉ ở đầu câu).
+  - Chưa sửa tay bằng ⌫.
+  - Phím gốc không phải một từ tiếng Anh.
+  - Có hai cụm nguyên âm thì chỉ sửa khi lỗi nằm ở phụ âm chen giữa. Ba cụm trở lên thì không sửa.
+- **Giữ từ tiếng Anh, theo từng từ, không đổi chế độ gõ.**
+  - So tần suất từ tiếng Anh với tần suất âm tiết tiếng Việt mà nó gõ ra, cộng ngữ cảnh của hai từ trước.
+  - Một từ đã giữ là tiếng Việt có thể đổi sang tiếng Anh khi từ kế tiếp rõ ràng là tiếng Anh.
+- **Hoàn tác bằng ⌫⌫.**
+  - Lần ⌫ đầu xoá dấu cách. Lần thứ hai trả lại đúng chữ Telex đã gõ và giữ nguyên chữ đó.
+  - Nếu gõ tiếp sau lần ⌫ đầu thì tiếp tục từ chữ trước khi sửa.
+- **Thứ tự phím.** Người Việt thường gõ dấu thanh ở cuối từ (`lits`) và gõ đúp nguyên âm ngay lập tức (`maang`). Vì vậy `list`, `trust`, `meme`, `manga` nghiêng về đọc là tiếng Anh. Chữ viết tắt in hoa (`UX`, `ROAS`) chỉ ra một âm tiết hiếm thì được giữ nguyên.
+- **Học thói quen** (`engine/src/learn.rs`, tuỳ chọn `learn`, menu "Học thói quen gõ", bật mặc định).
+  - **Sửa:** gõ sai (phím không ra từ Việt hay Anh nào), xoá lại rồi gõ lại thành một từ thật cách không quá 2 phím, được 1 điểm. Đủ 3 điểm thì những phím đó được tự sửa như autocorrect, và cũng hoàn tác được bằng ⌫⌫.
+  - **Để nguyên:** mỗi lần ⌫⌫ trả lại một từ đã sửa được 2 điểm, nên hai lần là đủ. Hoàn tác một từ máy đã học sửa sẽ tắt luôn quy tắc đó.
+  - Hai thói quen trừ điểm lẫn nhau. Điểm phai dần, mỗi 45 ngày không gặp mất 1 điểm. Lưu tối đa 2000 mục.
+  - **Chỉ lưu từng từ đơn và phím đã gõ** cho từ đó, trên máy này (UserDefaults `Learned`). Không lưu câu, không lưu cặp từ, không lưu gì có số hay ký hiệu. Ô mật khẩu không bao giờ tới được engine, vì macOS chặn event tap khi bật secure input.
+  - Xem và xoá trong menu "Đã học": bấm một dòng để quên dòng đó, hoặc "Quên tất cả".
+  - Chưa làm: học từ vựng riêng (tên người, địa danh), và thống kê bigram riêng của từng người.
+- **Dữ liệu.**
+  - FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0): 8083 âm tiết và 41105 từ tiếng Anh, nhúng vào binary.
+  - Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và wordfreq (CC BY-SA 4.0), cộng thêm `engine/tests/english_extra.txt`.
+  - Tạo lại bằng `engine/tests/gen_autocorrect_data.py`.
+- **Tốc độ:** khoảng 0,3–0,4 ms mỗi lần hết từ (lần đầu khoảng 1 ms vì phải nạp dữ liệu).
+- **Đo đạc:** `engine/tests/bench/` (so với Vikey). Kết quả: `engine/tests/bench/README.md`.
+  - Có lỗi trượt thì sửa được khoảng 45% số từ gõ trượt, nhiều hơn Vikey kèm TouchModel của iOS. App macOS của Vikey không sửa được (khoảng 1%).
+  - Bộ chat: hơn Vikey ở mọi cột. Bộ synthetic: ngang Vikey + TouchModel (kém 0,01–0,02%), từ tiếng Anh vẫn kém 0,05%.
+- **Test:**
+  - `tests/golden/rules.tsv` (spec `defaults`);
+  - `common_syllables_with_defaults`: mọi âm tiết có tần suất từ 1 phần triệu trở lên đều ra đúng. Ngoại lệ ghi trong `tests/golden/english-wins.tsv`;
+  - property test với mọi tổ hợp tuỳ chọn;
+  - differential set `smart`.
+- **Chưa làm:**
+  - bigram (loại B);
+  - tự học;
+  - các va chạm như `Did` → Đi đầu câu, `car` → cả, `been` → bên.
+
 ## 0. Engine cũ đang làm gì (mốc so sánh)
 
 - Kiểm tra chính tả trong lúc gõ (`checkSpelling` → `tempDisableKey`): âm tiết không hợp lệ thì ngừng bỏ dấu.

@@ -14,14 +14,18 @@
 # Every difference is still written to build/differential/<set>-<corpus>.diff for review.
 #
 # Usage: engine/tests/differential.sh [option-set …]
-#   option sets: default telex simple2 nospell oldtone restore quick
+#   option sets: default telex simple2 nospell oldtone restore quick smart
+#   smart: restore plus autocorrect and keep-English (the app's defaults), against legacy restore.
+#          Those two change words on purpose (random syllables that are English words, slips like
+#          "hroi"), so for smart only the English counts gate; the rest is written for review.
+#          They are measured on real text instead: tests/bench (see README there).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build/differential"
 mkdir -p "$OUT"
 SETS=("$@")
-[ ${#SETS[@]} -gt 0 ] || SETS=(default telex simple2 nospell oldtone restore quick)
+[ ${#SETS[@]} -gt 0 ] || SETS=(default telex simple2 nospell oldtone restore quick smart)
 
 flags() {
   case "$1" in
@@ -32,7 +36,16 @@ flags() {
     oldtone) echo "--type simple1 --modern 0" ;;
     restore) echo "--type simple1 --restore 1" ;;
     quick)   echo "--type telex --quick-telex 1 --quick-start 1 --quick-end 1" ;;
+    smart)   echo "--type simple1 --restore 1" ;;
     *) echo "unknown option set $1" >&2; exit 2 ;;
+  esac
+}
+
+# what only the new engine has
+new_flags() {
+  case "$1" in
+    smart) echo "--autocorrect 1 --keep-english 1" ;;
+    *) echo "" ;;
   esac
 }
 
@@ -53,7 +66,7 @@ for set in "${SETS[@]}"; do
     # shellcheck disable=SC2086
     "$OUT/oracle" $F < "$corpus" > "$OUT/$name.legacy"
     # shellcheck disable=SC2086
-    "$TYPER" $F < "$corpus" > "$OUT/$name.new"
+    "$TYPER" $F $(new_flags "$set") < "$corpus" > "$OUT/$name.new"
     paste "$OUT/$name.legacy" "$OUT/$name.new" | awk -F'\t' '$2 != $4 { print $1 "\t" $2 "\t" $4 }' > "$OUT/$name.diff"
     diffs=$(wc -l < "$OUT/$name.diff" | tr -d ' ')
     total=$(wc -l < "$corpus" | tr -d ' ')
@@ -90,6 +103,7 @@ for set in "${SETS[@]}"; do
         printf '%-28s %6s cases %5s differ | right: legacy %5s  new %5s | unlisted regressions %s\n' \
           "$name" "$total" "$diffs" "$ol" "$nw" "$bad"
         # oldtone: the expected text is in the modern style, so only regressions count
+        [ "$set" = smart ] && continue
         if [ "$bad" != 0 ] || { [ "$set" != oldtone ] && [ "$nw" -lt "$ol" ]; }; then FAIL=1; fi
         ;;
     esac

@@ -199,46 +199,73 @@ const RHYMES: [(&str, &str); 52] = [
 ];
 const RHYMES_MORE: [(&str, &str); 4] = [("ươi", " "), ("ươu", " "), ("ưu", " "), ("oây", " ")];
 
-fn strip_marks(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            'ă' | 'â' => 'a',
-            'ê' => 'e',
-            'ô' | 'ơ' => 'o',
-            'ư' => 'u',
-            'đ' => 'd',
-            c => c,
-        })
-        .collect()
-}
-
 /// Is `rhyme` (vowels + final, bare letters) a Vietnamese rhyme?
 /// `prefix`: may it still grow into one ("ươ" -> "ương").
 /// `loose`: ignore ^ / horn / breve, they may still come ("viet" + e).
 pub fn rhyme_ok(rhyme: &str, prefix: bool, loose: bool, quick_end: bool) -> bool {
-    let want = if loose { strip_marks(rhyme) } else { rhyme.to_string() };
-    let want_open = want.chars().all(|c| is_vowel_base(strip_marks(&c.to_string()).chars().next().unwrap_or(c)));
-    RHYMES.iter().chain(RHYMES_MORE.iter()).any(|(nuc, finals)| {
+    rhyme_match(rhyme, prefix, loose, quick_end, false)
+}
+
+/// `exact`: a letter without its mark does not match the marked one.
+fn rhyme_match(rhyme: &str, prefix: bool, loose: bool, quick_end: bool, exact: bool) -> bool {
+    let want: Vec<char> = if loose { rhyme.chars().map(strip_char).collect() } else { rhyme.chars().collect() };
+    let want_open = want.iter().all(|&c| is_vowel_base(strip_char(c)));
+    let n = want.len();
+    full_rhymes().iter().any(|r| {
         // quick end consonants: g, h, k stand for ng, nh, ch, so only where those may end the rhyme
-        let quick = finals.split(' ').filter_map(|f| match f {
-            "ng" if quick_end => Some("g"),
-            "nh" if quick_end => Some("h"),
-            "ch" if quick_end => Some("k"),
-            _ => None,
-        });
-        finals.split(' ').chain(quick).any(|fin| {
-            let mut r = String::from(*nuc);
-            r.push_str(fin);
-            let r = if loose { strip_marks(&r) } else { r };
-            // only the vowels may still be incomplete; a final consonant must be whole
-            let n = want.chars().count();
-            if r.chars().count() < n || (r.chars().count() > n && !(prefix && want_open)) {
-                return false;
-            }
-            // a letter without a mark yet still matches its marked forms (e + ^ later)
-            r.chars().zip(want.chars()).all(|(rc, wc)| rc == wc || strip_marks(&rc.to_string()) == wc.to_string())
-        })
+        if r.quick && !quick_end {
+            return false;
+        }
+        let r = if loose { &r.bare } else { &r.chars };
+        // only the vowels may still be incomplete; a final consonant must be whole
+        if r.len() < n || (r.len() > n && !(prefix && want_open)) {
+            return false;
+        }
+        // a letter without a mark yet still matches its marked forms (e + ^ later)
+        r.iter().zip(want.iter()).all(|(&rc, &wc)| rc == wc || (!exact && strip_char(rc) == wc))
     })
+}
+
+/// Every whole rhyme (nucleus + final), also with its marks taken off.
+struct FullRhyme {
+    chars: Vec<char>,
+    bare: Vec<char>,
+    /// with g / h / k standing for ng / nh / ch (quick end consonants)
+    quick: bool,
+}
+
+fn full_rhymes() -> &'static [FullRhyme] {
+    static R: std::sync::OnceLock<Vec<FullRhyme>> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        let mut out = Vec::new();
+        for (nuc, finals) in RHYMES.iter().chain(RHYMES_MORE.iter()) {
+            for fin in finals.split(' ') {
+                let quick = match fin {
+                    "ng" => Some("g"),
+                    "nh" => Some("h"),
+                    "ch" => Some("k"),
+                    _ => None,
+                };
+                for (f, q) in std::iter::once((fin, false)).chain(quick.map(|q| (q, true))) {
+                    let chars: Vec<char> = nuc.chars().chain(f.chars()).collect();
+                    let bare = chars.iter().map(|&c| strip_char(c)).collect();
+                    out.push(FullRhyme { chars, bare, quick: q });
+                }
+            }
+        }
+        out
+    })
+}
+
+fn strip_char(c: char) -> char {
+    match c {
+        'ă' | 'â' => 'a',
+        'ê' => 'e',
+        'ô' | 'ơ' => 'o',
+        'ư' => 'u',
+        'đ' => 'd',
+        c => c,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -358,6 +385,9 @@ pub enum Check {
     Marked,
     /// At the end of the word: a real syllable.
     Final,
+    /// Like `Final`, and every vowel has exactly the marks of a real rhyme ("nguòi" is not:
+    /// only uôi / ươi exist). Used by autocorrect to tell a slip from a word.
+    Exact,
 }
 
 /// Is the word acceptable as Vietnamese at this stage?
@@ -374,19 +404,26 @@ pub fn check(letters: &[Letter], tone: Tone, rules: Rules, how: Check) -> bool {
     let (prefix, loose) = match how {
         Check::Loose => (true, true),
         Check::Marked => (true, false),
-        Check::Final => (false, false),
+        Check::Final | Check::Exact => (false, false),
     };
-    if rhyme_ok(&rhyme, prefix, loose, rules.quick_end) {
+    let exact = how == Check::Exact;
+    if exact {
+        // open "uơ" only in huơ, thuở (quơ is qu + ơ)
+        let initial: String = letters[..parts.vowel_start].iter().map(|l| l.bare()).collect();
+        if rhyme == "uơ" && initial != "h" && initial != "th" {
+            return false;
+        }
+    }
+    let ok = |r: &str| rhyme_match(r, prefix, loose, rules.quick_end, exact);
+    if ok(&rhyme) {
         return true;
     }
     // "giếng": the i of gi also starts the rhyme (gi + iêng); "quýt": qu + uyt
     if parts.vowel_start == 2 && letters[0].base == 'g' && letters[1].base == 'i' {
-        let r2 = format!("i{rhyme}");
-        return rhyme_ok(&r2, prefix, loose, rules.quick_end);
+        return ok(&format!("i{rhyme}"));
     }
     if parts.vowel_start == 2 && letters[0].base == 'q' && letters[1].base == 'u' && !letters[1].horn {
-        let r2 = format!("u{rhyme}");
-        return rhyme_ok(&r2, prefix, loose, rules.quick_end);
+        return ok(&format!("u{rhyme}"));
     }
     false
 }

@@ -39,6 +39,15 @@ pub struct Options {
     pub quick_end: bool,
     /// Capitalise the first letter of a sentence.
     pub upper_first: bool,
+    /// At a space, fix a word that is not Vietnamese into the likeliest syllable one
+    /// slip away ("nguwowf" -> "người"). See `correct`.
+    pub autocorrect: bool,
+    /// At the end of a word, put back the keys of an English word whose Vietnamese reading is
+    /// rare or no word ("test" stays "test", not "tét"). The input mode never changes.
+    pub keep_english: bool,
+    /// Learn this person's habits: typos they keep repairing the same way get fixed, keys
+    /// whose fixes they keep undoing are left alone. See `learn`.
+    pub learn: bool,
 }
 
 impl Default for Options {
@@ -48,11 +57,14 @@ impl Default for Options {
             spell_check: true,
             modern_tone: true,
             quick_telex: false,
-            restore_invalid: false,
+            restore_invalid: true,
             allow_zfwj: false,
             quick_start: false,
             quick_end: false,
             upper_first: false,
+            autocorrect: true,
+            keep_english: true,
+            learn: true,
         }
     }
 }

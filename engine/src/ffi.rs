@@ -28,6 +28,12 @@ pub struct OTOptions {
     pub quick_start: u8,
     pub quick_end: u8,
     pub upper_first: u8,
+    /// fix a word one slip away from Vietnamese at a space
+    pub autocorrect: u8,
+    /// put back the keys of an English word at word end ("test", not "tét")
+    pub keep_english: u8,
+    /// learn typos the person repairs, and fixes they undo
+    pub learn: u8,
 }
 
 #[repr(C)]
@@ -63,6 +69,9 @@ impl From<OTOptions> for Options {
             quick_start: o.quick_start != 0,
             quick_end: o.quick_end != 0,
             upper_first: o.upper_first != 0,
+            autocorrect: o.autocorrect != 0,
+            keep_english: o.keep_english != 0,
+            learn: o.learn != 0,
         }
     }
 }
@@ -227,4 +236,65 @@ unsafe fn cstr<'a>(p: *const c_char) -> Option<&'a str> {
         return None;
     }
     CStr::from_ptr(p).to_str().ok()
+}
+
+/// Load what the engine learned (the blob `ot_engine_learned_encode` wrote); replaces it all.
+///
+/// # Safety
+/// `engine` from `ot_engine_new`; `data` points to `len` bytes (or is null).
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_learned_load(engine: *mut Engine, data: *const u8, len: usize) {
+    if let Some(e) = engine.as_mut() {
+        e.learned = if data.is_null() { Default::default() } else { crate::learn::Learned::decode(std::slice::from_raw_parts(data, len)) };
+    }
+}
+
+/// Write what the engine learned into `out` if `cap` is large enough; returns the size. The blob
+/// is UTF-8 text: a header line, then one line per entry, `keys TAB p|f TAB word TAB points TAB day`
+/// (p: left as typed, f: fixed to word; active from 3 points).
+///
+/// # Safety
+/// `engine` from `ot_engine_new`; `out` has room for `cap` bytes (or is null).
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_learned_encode(engine: *const Engine, out: *mut u8, cap: usize) -> usize {
+    let Some(e) = engine.as_ref() else { return 0 };
+    let blob = e.learned.encode();
+    if !out.is_null() && cap >= blob.len() {
+        std::ptr::copy_nonoverlapping(blob.as_ptr(), out, blob.len());
+    }
+    blob.len()
+}
+
+/// Whether anything was learned or forgotten since the last call (time to save).
+///
+/// # Safety
+/// `engine` from `ot_engine_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_learned_take_dirty(engine: *mut Engine) -> bool {
+    engine.as_mut().is_some_and(|e| e.learned.take_dirty())
+}
+
+/// Today as a day number (e.g. days since 2000-01-01); entries not used for weeks fade.
+///
+/// # Safety
+/// `engine` from `ot_engine_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_learned_set_day(engine: *mut Engine, day: u16) {
+    if let Some(e) = engine.as_mut() {
+        e.learned.set_day(day);
+    }
+}
+
+/// Forget the entry for these keys (NULL: forget everything).
+///
+/// # Safety
+/// `engine` from `ot_engine_new`; `keys` a C string or null.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_learned_remove(engine: *mut Engine, keys: *const c_char) {
+    if let Some(e) = engine.as_mut() {
+        match cstr(keys) {
+            Some(k) => e.learned.remove(k),
+            None => e.learned.clear(),
+        }
+    }
 }

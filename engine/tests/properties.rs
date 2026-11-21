@@ -36,6 +36,9 @@ fn all_options() -> Vec<Options> {
                 quick_start: b(5),
                 quick_end: b(6),
                 upper_first: b(7),
+                autocorrect: b(0) == b(3),
+                keep_english: b(1) == b(5),
+                learn: b(2) == b(6),
             });
         }
     }

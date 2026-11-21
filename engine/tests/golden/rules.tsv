@@ -1,6 +1,7 @@
 # Behaviour cases: options<TAB>keys<TAB>expected text
 # keys: '<' backspace, '|' mouse click, '\n' not used; uppercase = shift.
-# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, quickstart, quickend, upper, zfwj ("-" = defaults: Simple Telex 1)
+# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, quickstart, quickend, upper, zfwj,
+#   ac (autocorrect), en (keep English) ("-" = Simple Telex 1 without ac/en; "defaults" = the app's defaults, ac and en on)
 -	vieejt	việt
 -	vieetj	việt
 -	vietej	việt
@@ -103,3 +104,43 @@ quicktelex	cotton 	cotton
 quicktelex	hippy 	hippy 
 quicktelex	ttoans 	thoán 
 quicktelex	kkoong 	không 
+# autocorrect: one slip away from a common syllable, fixed at the space (src/correct.rs)
+defaults	nguwowf 	người 
+defaults	Nguwowf 	Người 
+defaults	nguoif 	người 
+defaults	lhoong 	không 
+defaults	phari 	phải 
+defaults	dduwowcj 	được 
+defaults	tooi ddi hocj 	tôi đi học 
+# not at . (file.txt, URLs), not after Backspace into the word, not English
+defaults	nguwowf.	nguờ.
+defaults	api 	api 
+defaults	Oke 	Oke 
+# Backspace twice puts back what Telex made, and keeps it; typing on after one goes on with it
+defaults	nguwowf <<	ngườ
+defaults	too <<	tô
+defaults	too << 	tô 
+defaults	ata <s 	ất 
+defaults	ai <r 	ải 
+# keep English: the keys of an English word whose Vietnamese reading is rare or none
+defaults	test 	test 
+defaults	issue 	issue 
+defaults	off 	off 
+defaults	doesn't 	doesn't 
+defaults	I think this is good 	I think this is good 
+defaults	cais test nayf 	cái test này 
+defaults	mifnh ddax fix bug 	mình đã fix bug 
+# a common Vietnamese reading stays; a doubled tone key that makes an English word is kept
+defaults	car 	cả 
+defaults	tesst 	test 
+# learning: a typo repaired by retyping it three times is fixed the fourth time
+defaults	khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn 	không không không không không 
+defaults	khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn 	không không không khogn 
+defaults	Khogn <<<<<<Khoong Khogn <<<<<<Khoong Khogn <<<<<<Khoong Khogn 	Không Không Không Không 
+# a repair into an unrelated word teaches nothing
+defaults	khogn <<<<<<xin khogn <<<<<<xin khogn <<<<<<xin khogn 	xin xin xin khogn 
+# learning: undoing a fix twice leaves those keys alone
+defaults	test << test << test 	tét tét tét 
+defaults	test << test 	tét test 
+# and undoing a learned fix turns it off
+defaults	khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn << khogn 	không không không không khogn khogn 

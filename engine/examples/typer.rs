@@ -1,11 +1,12 @@
 //! Same interface as engine/tests/oracle.cpp: one key sequence per line on stdin,
-//! prints "<input>\t<text>". Flags mirror the oracle's.
+//! prints "<input>\t<text>". Flags mirror the oracle's. Autocorrect and keep-English are off
+//! (the legacy engine has neither) unless --autocorrect 1 / --keep-english 1 / --learn 1.
 use opentelex_engine::{type_keys, Engine, Method, Options};
 use std::io::{self, BufRead, Write};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut o = Options::default();
+    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, ..Options::default() };
     for kv in args.chunks(2) {
         let (k, v) = (kv[0].as_str(), kv.get(1).map(|s| s.as_str()).unwrap_or(""));
         let b = v == "1";
@@ -19,6 +20,9 @@ fn main() {
             "--quick-start" => o.quick_start = b,
             "--quick-end" => o.quick_end = b,
             "--upper-first" => o.upper_first = b,
+            "--autocorrect" => o.autocorrect = b,
+            "--keep-english" => o.keep_english = b,
+            "--learn" => o.learn = b,
             _ => panic!("unknown flag {k}"),
         }
     }

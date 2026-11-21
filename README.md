@@ -61,3 +61,5 @@ Secrets cần đặt cho CI:
 ## Giấy phép
 
 GPL-3.0, như OpenKey gốc. Xem [LICENSE](LICENSE).
+
+Bảng tần suất từ của bộ tự sửa lỗi (`engine/src/data/`) lấy từ [FrequencyWords](https://github.com/hermitdave/FrequencyWords) của Hermit Dave (dữ liệu OpenSubtitles 2018), giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Danh sách từ tiếng Anh được lọc thêm bằng bộ kiểm tra chính tả của macOS. Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và [wordfreq](https://github.com/rspeer/wordfreq) của Robyn Speer (CC BY-SA 4.0). Cách tạo lại: `engine/tests/gen_autocorrect_data.py`.

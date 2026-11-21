@@ -1,0 +1,16 @@
+# English words common in Vietnamese chat at work or on trips that subtitles rarely use.
+# gen_autocorrect_data.py gives each at least EXTRA_FLOOR per million. One per line, lowercase.
+api apis app apps backend backlog bug bugs build builds cache cart chat checkin checkout
+cicd cli cloud code commit commits config configs cookie cookies cpu crash
+css dashboard data database debug demo deploy deployed deploys dev devops docker
+domain download draft email emails endpoint feature features feed feedback file files
+fix fixed flow form frontend gpu hashtag homestay host hotfix html http https icon
+inbox input issue issues json kpi kpis laptop layout lead leads link links linux
+log login logout logs mail merge merged metric metrics mobile
+mockup node notification offline online onboarding output pipeline playlist plugin
+popup post posts pr prompt prompts proxy pull push query queue ranking react redis refactor
+release repo repos request review reviews roadmap rollback router script scroll sdk server
+servers setup share sheet shop shopee sprint sql staging startup story stream sync tab
+tag task tasks team template test tested tests ticket tickets token tokens tool tools
+track tracking trend ui update upload url user users video vlog web website
+widget wifi workflow workshop zoom

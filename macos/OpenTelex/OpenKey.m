@@ -19,6 +19,9 @@
                            (_flag & kCGEventFlagMaskAlternate) || (_flag & kCGEventFlagMaskSecondaryFn) || \
                            (_flag & kCGEventFlagMaskNumericPad) || (_flag & kCGEventFlagMaskHelp))
 #define LOAD_DATA(VAR, KEY) VAR = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@#KEY]
+// settings added after the first release: on until the user turns them off
+#define LOAD_DATA_DEFAULT(VAR, KEY, DEF) VAR = [[NSUserDefaults standardUserDefaults] objectForKey:@#KEY] ? \
+    (int)[[NSUserDefaults standardUserDefaults] integerForKey:@#KEY] : (DEF)
 #define MAX_CHARS_PER_EVENT 16
 
 extern AppDelegate* appDelegate;
@@ -33,6 +36,8 @@ static NSArray *_chromiumApp;
 static NSArray *_recommendWorkaroundDisabledApp;
 
 static OTEngine *_engine = NULL;
+static uint16_t Today(void);
+static void SaveLearnedIfChanged(void);
 static OTOptions _options;
 static OTAppMemory *_appMemory = NULL;
 
@@ -60,6 +65,9 @@ static OTOptions CurrentOptions(void) {
     o.quick_start = vQuickStartConsonant ? 1 : 0;
     o.quick_end = vQuickEndConsonant ? 1 : 0;
     o.upper_first = vUpperCaseFirstChar ? 1 : 0;
+    o.autocorrect = vAutoCorrect ? 1 : 0;
+    o.keep_english = vKeepEnglish ? 1 : 0;
+    o.learn = vLearn ? 1 : 0;
     return o;
 }
 
@@ -97,6 +105,7 @@ static void QueryFrontMostApp(void) {
 
 void OnActiveAppChanged(void) {
     QueryFrontMostApp();
+    if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
     int saved = ot_app_memory_get(_appMemory, _frontMostApp.UTF8String);
     if (saved < 0) { // first time in this app: remember the current language
         ot_app_memory_set(_appMemory, _frontMostApp.UTF8String, (uint8_t)vLanguage);
@@ -116,17 +125,63 @@ void OnInputMethodChanged(void) {
     }
 }
 
+#pragma mark - Learned habits (engine/src/learn.rs)
+
+// Saved in UserDefaults "Learned": single words and the keys typed for them, on this Mac only.
+static uint16_t Today(void) {
+    return (uint16_t)(([[NSDate date] timeIntervalSince1970] - 946684800.0) / 86400.0); // days since 2000-01-01
+}
+
+static void SaveLearned(void) {
+    size_t size = ot_engine_learned_encode(_engine, NULL, 0);
+    NSMutableData *data = [NSMutableData dataWithLength:size];
+    ot_engine_learned_encode(_engine, data.mutableBytes, size);
+    [[NSUserDefaults standardUserDefaults] setObject:data forKey:@"Learned"];
+}
+
+static void SaveLearnedIfChanged(void) {
+    if (_engine && ot_engine_learned_take_dirty(_engine)) SaveLearned();
+}
+
+/** What was learned, strongest first: each @[keys, @"p" or @"f", word, points]. */
+NSArray<NSArray<NSString *> *> *LearnedEntries(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    if (!_engine) return out;
+    ot_engine_learned_set_day(_engine, Today());
+    SaveLearnedIfChanged();
+    size_t size = ot_engine_learned_encode(_engine, NULL, 0);
+    NSMutableData *data = [NSMutableData dataWithLength:size];
+    ot_engine_learned_encode(_engine, data.mutableBytes, size);
+    NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSArray *lines = [text componentsSeparatedByString:@"\n"];
+    for (NSUInteger i = 1; i < lines.count; i++) {
+        NSArray *f = [lines[i] componentsSeparatedByString:@"\t"];
+        if (f.count >= 4) [out addObject:@[f[0], f[1], f[2], f[3]]];
+    }
+    return out;
+}
+
+/** Forget one learned entry (keys), or everything (nil). */
+void ForgetLearned(NSString *keys) {
+    if (!_engine) return;
+    ot_engine_learned_remove(_engine, keys.UTF8String);
+    SaveLearnedIfChanged();
+}
+
 #pragma mark - Init
 
 void OpenKeyInit(void) {
     LOAD_DATA(vCheckSpelling, Spelling);
     LOAD_DATA(vQuickTelex, QuickTelex);
     LOAD_DATA(vUseModernOrthography, ModernOrthography);
-    LOAD_DATA(vRestoreIfWrongSpelling, RestoreIfInvalidWord);
+    LOAD_DATA_DEFAULT(vRestoreIfWrongSpelling, RestoreIfInvalidWord, 1);
     LOAD_DATA(vFixRecommendBrowser, FixRecommendBrowser);
     LOAD_DATA(vSendKeyStepByStep, SendKeyStepByStep);
     LOAD_DATA(vUseSmartSwitchKey, UseSmartSwitchKey);
     LOAD_DATA(vUpperCaseFirstChar, UpperCaseFirstChar);
+    LOAD_DATA_DEFAULT(vAutoCorrect, AutoCorrect, 1);
+    LOAD_DATA_DEFAULT(vKeepEnglish, KeepEnglish, 1);
+    LOAD_DATA_DEFAULT(vLearn, Learn, 1);
     LOAD_DATA(vTempOffSpelling, vTempOffSpelling);
     LOAD_DATA(vAllowConsonantZFWJ, vAllowConsonantZFWJ);
     LOAD_DATA(vQuickEndConsonant, vQuickEndConsonant);
@@ -167,6 +222,11 @@ void OpenKeyInit(void) {
     NSData *data = [[NSUserDefaults standardUserDefaults] objectForKey:@"smartSwitchKey"];
     if (_appMemory) ot_app_memory_free(_appMemory);
     _appMemory = ot_app_memory_new(data.bytes, data.length);
+
+    NSData *learned = [[NSUserDefaults standardUserDefaults] objectForKey:@"Learned"];
+    ot_engine_learned_load(_engine, learned.bytes, learned.length);
+    ot_engine_learned_set_day(_engine, Today());
+    SaveLearnedIfChanged();
 }
 
 #pragma mark - Sending
@@ -413,6 +473,7 @@ CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     bool capsLock = !shift && (_flag & kCGEventFlagMaskAlphaShift) != 0; // Shift+Caps Lock is still upper case on a Mac
     OTResult r;
     ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+    SaveLearnedIfChanged();
     if (r.action == OT_ACTION_PASS)
         return event;
     ApplyResult(&r, event);

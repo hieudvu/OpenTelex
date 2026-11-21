@@ -1,8 +1,10 @@
 //! Golden tests: every real syllable, and the behaviour cases in golden/rules.tsv.
 use opentelex_engine::{type_keys, Engine, Method, Options};
 
+/// Options from a comma list. Restore, autocorrect, keep-English and learning are off unless "restore" / "ac" / "en" / "learn" (or
+/// "defaults", the app's defaults) is given, so the other tests check Telex itself.
 fn opts(spec: &str) -> Options {
-    let mut o = Options::default();
+    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, ..Options::default() };
     for f in spec.split(',').filter(|f| *f != "-") {
         match f {
             "telex" => o.method = Method::Telex,
@@ -16,6 +18,10 @@ fn opts(spec: &str) -> Options {
             "quickend" => o.quick_end = true,
             "upper" => o.upper_first = true,
             "zfwj" => o.allow_zfwj = true,
+            "ac" => o.autocorrect = true,
+            "en" => o.keep_english = true,
+            "learn" => o.learn = true,
+            "defaults" => o = Options::default(),
             _ => panic!("unknown option {f}"),
         }
     }
@@ -40,7 +46,7 @@ fn every_real_syllable() {
     for r in &rows {
         let (keys, want) = (&r[0], &r[1]);
         // followed by a space so word-end rules ("thuở") apply
-        let got = type_keys(&mut Engine::new(Options::default()), &format!("{keys} "));
+        let got = type_keys(&mut Engine::new(opts("-")), &format!("{keys} "));
         if got.trim_end() != want {
             bad.push(format!("{keys} -> {got:?}, want {want:?}"));
         }
@@ -59,6 +65,36 @@ fn rules() {
         }
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+/// With the app's defaults (autocorrect, keep English) every common syllable still comes out
+/// as typed after a Vietnamese word. Exceptions, with reasons: tests/golden/english-wins.tsv.
+#[test]
+fn common_syllables_with_defaults() {
+    let freq: std::collections::HashMap<String, f32> = std::fs::read_to_string(format!("{}/src/data/vi_syllables.tsv", env!("CARGO_MANIFEST_DIR")))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t').map(|(w, c)| (w.to_string(), c.parse().unwrap())))
+        .collect();
+    let allowed: Vec<String> = rows("english-wins.tsv").into_iter().map(|r| r[0].clone()).collect();
+    let mut bad = Vec::new();
+    let mut checked = 0;
+    for r in rows("syllables.tsv") {
+        let (keys, want) = (&r[0], &r[1]);
+        // common: one in a million words or more (either tone placement)
+        let common = freq.get(want.as_str()).copied().unwrap_or(0.0) >= 1.0;
+        if !common || allowed.contains(keys) {
+            continue;
+        }
+        checked += 1;
+        let got = type_keys(&mut Engine::new(opts("defaults")), &format!("tooi {keys} "));
+        if got != format!("tôi {want} ") {
+            bad.push(format!("{keys} -> {got:?}, want {want:?}"));
+        }
+    }
+    assert!(checked > 4000, "only {checked} common syllables");
+    assert!(bad.is_empty(), "{} of {checked} wrong:\n{}", bad.len(), bad.join("\n"));
 }
 
 /// The real syllables must also survive the other methods and every word-end rule

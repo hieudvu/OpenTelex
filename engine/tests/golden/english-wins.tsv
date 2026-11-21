@@ -1,0 +1,21 @@
+# Common syllables that, typed alone after a Vietnamese word, come out as the English word
+# of the same keys (keep English, src/correct.rs): keys<TAB>syllable<TAB>why
+# All of these are far more common as English; after a Vietnamese word the English reading still
+# wins by frequency. Backspace twice after the space gives the Vietnamese one (and keeps it).
+air	ải	English "air"
+aw	ă	"ă" alone is no syllable by the rules; "aw" is English
+box	bõ	English "box"
+days	dáy	English "days"
+has	há	English "has"
+his	hí	English "his"
+how	hơ	English "how"
+is	í	English "is"
+nor	nỏ	English "nor"
+now	nơ	English "now"
+of	ò	English "of"
+see	sê	English "see"
+seen	sên	English "seen"
+sir	sỉ	English "sir"
+this	thí	English "this"
+too	tô	English "too"
+us	ú	English "us"

@@ -24,6 +24,8 @@ extern ViewController* viewController;
 extern void OnInputMethodChanged(void);
 extern void RequestNewSession(void);
 extern void OnActiveAppChanged(void);
+extern NSArray<NSArray<NSString *> *> *LearnedEntries(void);
+extern void ForgetLearned(NSString *keys);
 
 // see Settings.h
 int vLanguage = 1;
@@ -34,11 +36,14 @@ int vUseModernOrthography = 1;
 int vQuickTelex = 0;
 #define DEFAULT_SWITCH_STATUS 0x7A000206 //default option + z
 int vSwitchKeyStatus = DEFAULT_SWITCH_STATUS;
-int vRestoreIfWrongSpelling = 0;
+int vRestoreIfWrongSpelling = 1;
 int vFixRecommendBrowser = 1;
 int vSendKeyStepByStep = 0;
 int vUseSmartSwitchKey = 1;
 int vUpperCaseFirstChar = 0;
+int vAutoCorrect = 1;
+int vKeepEnglish = 1;
+int vLearn = 1;
 int vTempOffSpelling = 0;
 int vAllowConsonantZFWJ = 0;
 int vQuickStartConsonant = 0;
@@ -54,7 +59,7 @@ int vPerformLayoutCompat = 0;
 int vFixChromiumBrowser = 0; //new on version 2.0
 
 
-@interface AppDelegate ()
+@interface AppDelegate () <NSMenuDelegate>
 
 @end
 
@@ -72,6 +77,10 @@ int vFixChromiumBrowser = 0; //new on version 2.0
     NSMenuItem* mnuTelex;
     NSMenuItem* mnuSimpleTelex1;
     NSMenuItem* mnuSimpleTelex2;
+    NSMenuItem* mnuAutoCorrect;
+    NSMenuItem* mnuKeepEnglish;
+    NSMenuItem* mnuLearn;
+    NSMenu* menuLearned;
 }
 
 -(void)askPermission {
@@ -195,6 +204,22 @@ int vFixChromiumBrowser = 0; //new on version 2.0
                                   keyEquivalent:@""];
     [theMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem* menuInputType = [theMenu addItemWithTitle:@"Kiểu gõ" action:nil keyEquivalent:@""];
+    // autocorrect and keep English (engine/src/correct.rs); Backspace twice after the space undoes either
+    mnuAutoCorrect = [theMenu addItemWithTitle:@"Tự sửa lỗi gõ" action:@selector(onAutoCorrectSelected) keyEquivalent:@""];
+    mnuAutoCorrect.target = self;
+    mnuAutoCorrect.toolTip = @"Khi bấm cách, sửa từ gõ trượt một phím: nguwowf → người. Bấm ⌫ hai lần để trả lại.";
+    mnuKeepEnglish = [theMenu addItemWithTitle:@"Giữ nguyên từ tiếng Anh" action:@selector(onKeepEnglishSelected) keyEquivalent:@""];
+    mnuKeepEnglish.target = self;
+    mnuKeepEnglish.toolTip = @"Từ tiếng Anh gõ lẫn giữ nguyên phím đã gõ: test, issue (không thành tét, isue). Không đổi chế độ gõ.";
+    // habits learned on this Mac (engine/src/learn.rs)
+    mnuLearn = [theMenu addItemWithTitle:@"Học thói quen gõ" action:@selector(onLearnSelected) keyEquivalent:@""];
+    mnuLearn.target = self;
+    mnuLearn.toolTip = @"Một lỗi gõ bạn sửa lại ba lần sẽ được tự sửa từ đó về sau. Một từ bạn bấm ⌫ hai lần để trả lại hai lần sẽ được để nguyên. Chỉ lưu trên máy này.";
+    NSMenuItem* mnuLearned = [theMenu addItemWithTitle:@"Đã học" action:nil keyEquivalent:@""];
+    menuLearned = [[NSMenu alloc] initWithTitle:@"Đã học"];
+    menuLearned.delegate = self;
+    [menuLearned setAutoenablesItems:NO];
+    mnuLearned.submenu = menuLearned;
     [theMenu addItem:[NSMenuItem separatorItem]];
 
     [theMenu addItemWithTitle:@"Cài đặt..." action:@selector(onControlPanelSelected) keyEquivalent:@","];
@@ -222,11 +247,14 @@ int vFixChromiumBrowser = 0; //new on version 2.0
     vSwitchKeyStatus = DEFAULT_SWITCH_STATUS; [[NSUserDefaults standardUserDefaults] setInteger:vSwitchKeyStatus forKey:@"SwitchKeyStatus"];
     vQuickTelex = 0; [[NSUserDefaults standardUserDefaults] setInteger:vQuickTelex forKey:@"QuickTelex"];
     vUseModernOrthography = 0; [[NSUserDefaults standardUserDefaults] setInteger:vUseModernOrthography forKey:@"ModernOrthography"];
-    vRestoreIfWrongSpelling = 0; [[NSUserDefaults standardUserDefaults] setInteger:vRestoreIfWrongSpelling forKey:@"RestoreIfInvalidWord"];
+    vRestoreIfWrongSpelling = 1; [[NSUserDefaults standardUserDefaults] setInteger:vRestoreIfWrongSpelling forKey:@"RestoreIfInvalidWord"];
     vFixRecommendBrowser = 1; [[NSUserDefaults standardUserDefaults] setInteger:vFixRecommendBrowser forKey:@"FixRecommendBrowser"];
     vSendKeyStepByStep = 0;[[NSUserDefaults standardUserDefaults] setInteger:vSendKeyStepByStep forKey:@"SendKeyStepByStep"];
     vUseSmartSwitchKey = 1;[[NSUserDefaults standardUserDefaults] setInteger:vUseSmartSwitchKey forKey:@"UseSmartSwitchKey"];
     vUpperCaseFirstChar = 0;[[NSUserDefaults standardUserDefaults] setInteger:vUpperCaseFirstChar forKey:@"UpperCaseFirstChar"];
+    vAutoCorrect = 1;[[NSUserDefaults standardUserDefaults] setInteger:vAutoCorrect forKey:@"AutoCorrect"];
+    vKeepEnglish = 1;[[NSUserDefaults standardUserDefaults] setInteger:vKeepEnglish forKey:@"KeepEnglish"];
+    vLearn = 1;[[NSUserDefaults standardUserDefaults] setInteger:vLearn forKey:@"Learn"];
     vTempOffSpelling = 0;[[NSUserDefaults standardUserDefaults] setInteger:vTempOffSpelling forKey:@"vTempOffSpelling"];
     vAllowConsonantZFWJ = 0;[[NSUserDefaults standardUserDefaults] setInteger:vAllowConsonantZFWJ forKey:@"vAllowConsonantZFWJ"];
     vQuickStartConsonant = 0;[[NSUserDefaults standardUserDefaults] setInteger:vQuickStartConsonant forKey:@"vQuickStartConsonant"];
@@ -329,10 +357,68 @@ int vFixChromiumBrowser = 0; //new on version 2.0
     if (vSwitchKeyStatus == 0)
         vSwitchKeyStatus = DEFAULT_SWITCH_STATUS;
     
+    // added after the first release: on until turned off (same as OpenKeyInit)
+    id autoCorrect = [[NSUserDefaults standardUserDefaults] objectForKey:@"AutoCorrect"];
+    vAutoCorrect = autoCorrect ? (int)[autoCorrect integerValue] : 1;
+    id keepEnglish = [[NSUserDefaults standardUserDefaults] objectForKey:@"KeepEnglish"];
+    vKeepEnglish = keepEnglish ? (int)[keepEnglish integerValue] : 1;
+    [mnuAutoCorrect setState:vAutoCorrect ? NSControlStateValueOn : NSControlStateValueOff];
+    [mnuKeepEnglish setState:vKeepEnglish ? NSControlStateValueOn : NSControlStateValueOff];
+    id learn = [[NSUserDefaults standardUserDefaults] objectForKey:@"Learn"];
+    vLearn = learn ? (int)[learn integerValue] : 1;
+    [mnuLearn setState:vLearn ? NSControlStateValueOn : NSControlStateValueOff];
+
     //
     NSInteger intRunOnStartup = [[NSUserDefaults standardUserDefaults] integerForKey:@"RunOnStartup"];
     [self setRunOnStartup:intRunOnStartup ? YES : NO];
 
+}
+
+-(void)onAutoCorrectSelected {
+    vAutoCorrect = !vAutoCorrect;
+    [[NSUserDefaults standardUserDefaults] setInteger:vAutoCorrect forKey:@"AutoCorrect"];
+    [mnuAutoCorrect setState:vAutoCorrect ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+-(void)onLearnSelected {
+    vLearn = !vLearn;
+    [[NSUserDefaults standardUserDefaults] setInteger:vLearn forKey:@"Learn"];
+    [mnuLearn setState:vLearn ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+/** The "Đã học" submenu, filled each time it opens: one row per habit in use; a click forgets it. */
+-(void)menuNeedsUpdate:(NSMenu *)menu {
+    if (menu != menuLearned) return;
+    [menu removeAllItems];
+    NSUInteger shown = 0;
+    for (NSArray<NSString *> *e in LearnedEntries()) {
+        if (e[3].integerValue < 3) continue; // still learning
+        NSString *title = [e[1] isEqualToString:@"f"]
+            ? [NSString stringWithFormat:@"%@ → %@", e[0], e[2]]
+            : [NSString stringWithFormat:@"%@ — để nguyên", e[0]];
+        NSMenuItem *item = [menu addItemWithTitle:title action:@selector(onForgetLearned:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = e[0];
+        item.toolTip = @"Bấm để quên";
+        if (++shown == 40) break;
+    }
+    if (shown == 0) {
+        [menu addItemWithTitle:@"Chưa học được gì" action:nil keyEquivalent:@""].enabled = NO;
+        return;
+    }
+    [menu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *all = [menu addItemWithTitle:@"Quên tất cả" action:@selector(onForgetLearned:) keyEquivalent:@""];
+    all.target = self;
+}
+
+-(void)onForgetLearned:(NSMenuItem *)sender {
+    ForgetLearned(sender.representedObject); // nil: everything
+}
+
+-(void)onKeepEnglishSelected {
+    vKeepEnglish = !vKeepEnglish;
+    [[NSUserDefaults standardUserDefaults] setInteger:vKeepEnglish forKey:@"KeepEnglish"];
+    [mnuKeepEnglish setState:vKeepEnglish ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
 -(void)onImputMethodChanged:(BOOL)willNotify {

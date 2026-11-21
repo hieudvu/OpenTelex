@@ -19,6 +19,9 @@ extern int vAllowConsonantZFWJ;
 extern int vQuickStartConsonant;    // f->ph, j->gi, w->qu
 extern int vQuickEndConsonant;      // g->ng, h->nh, k->ch
 extern int vUpperCaseFirstChar;
+extern int vAutoCorrect;            // at a space, fix a slip: nguwowf -> người (⌫⌫ undoes)
+extern int vLearn;                  // learn typos the person repairs and fixes they undo (engine/src/learn.rs)
+extern int vKeepEnglish;            // keep the keys of an English word: test, not tét (⌫⌫ undoes)
 extern int vTempOffSpelling;        // tap Control: spell check off for the word
 extern int vTempOffOpenKey;         // tap Command: Telex off for the word
 extern int vUseSmartSwitchKey;      // remember Vi/En per app

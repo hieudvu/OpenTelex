@@ -51,6 +51,9 @@ typedef struct {
     uint8_t quick_start;     /* f->ph, j->gi, w->qu at word end */
     uint8_t quick_end;       /* g->ng, h->nh, k->ch at word end */
     uint8_t upper_first;     /* capitalise the first letter of a sentence */
+    uint8_t autocorrect;     /* at a space, fix a word one slip away from Vietnamese (nguwowf -> người) */
+    uint8_t keep_english;    /* at word end, keep the keys of an English word (test, not tét) */
+    uint8_t learn;           /* learn typos the person repairs, and fixes they undo */
 } OTOptions;
 
 typedef struct {
@@ -70,6 +73,18 @@ void ot_engine_temp_off_spelling(OTEngine *engine);
 /* Telex off for the rest of the current word. */
 void ot_engine_temp_off(OTEngine *engine);
 void ot_engine_key(OTEngine *engine, uint32_t key, bool shift, bool caps_lock, bool command, OTResult *out);
+
+/* What the engine learned from this person (on this Mac only). The blob is UTF-8 text: a header
+ * line, then per entry "keys\tp|f\tword\tpoints\tday" (p: left as typed, f: fixed to word;
+ * active from 3 points). Save it when take_dirty says so; load it at start. */
+void ot_engine_learned_load(OTEngine *engine, const uint8_t *data, size_t len);
+/* Writes the blob into out if cap is large enough; returns the blob size. */
+size_t ot_engine_learned_encode(const OTEngine *engine, uint8_t *out, size_t cap);
+bool ot_engine_learned_take_dirty(OTEngine *engine);
+/* Today as a day number (days since 2000-01-01); unused entries fade after some weeks. */
+void ot_engine_learned_set_day(OTEngine *engine, uint16_t day);
+/* Forget the entry for these keys; NULL forgets everything. */
+void ot_engine_learned_remove(OTEngine *engine, const char *keys);
 
 /* The key for ot_engine_key from a macOS virtual key code (kVK_*, US positions). */
 uint32_t ot_mac_key(uint16_t keycode);

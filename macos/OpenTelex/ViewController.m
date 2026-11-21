@@ -402,7 +402,8 @@ extern int vFreeMark;
     NSInteger quicTelex = [[NSUserDefaults standardUserDefaults] integerForKey:@"QuickTelex"];
     self.QuickTelex.state = quicTelex ? NSControlStateValueOn : NSControlStateValueOff;
     
-    NSInteger restoreIfInvalidWord = [[NSUserDefaults standardUserDefaults] integerForKey:@"RestoreIfInvalidWord"];
+    id restoreSaved = [[NSUserDefaults standardUserDefaults] objectForKey:@"RestoreIfInvalidWord"];
+    NSInteger restoreIfInvalidWord = restoreSaved ? [restoreSaved integerValue] : 1; // on until turned off
     self.RestoreIfInvalidWord.state = restoreIfInvalidWord ? NSControlStateValueOn : NSControlStateValueOff;
     [self.RestoreIfInvalidWord setEnabled:spelling];
     
