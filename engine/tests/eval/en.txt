@@ -1,0 +1,31 @@
+# English typed while Vietnamese mode is on: must come out exactly as typed.
+I think this is a good idea
+can you send me the file please
+let me know when you are free
+thanks for your help with this
+the meeting has been moved to next week
+we need to fix this bug before the release
+please review my pull request when you have time
+I will be there in ten minutes
+what do you think about the new design
+it works on my machine but fails in production
+the server is down again, checking the logs now
+free coffee for everyone on the team today
+have you seen the latest report from finance
+this feature was added in the last sprint
+sorry for the late reply, I was in a meeting
+could you share the document with me
+looks good to me, ship it
+does anyone know how to reset the password
+we should keep the old version for now
+the test suite takes too long to run
+see you tomorrow at the office
+there are still a few open issues
+I have been working on this all day
+make sure to update the readme as well
+not sure why the build is failing
+he said the same thing last year
+good morning team, quick update from my side
+the user cannot log in after the update
+we will discuss more details later
+need to deploy the hotfix as soon as possible

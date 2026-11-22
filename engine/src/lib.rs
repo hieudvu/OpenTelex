@@ -25,10 +25,18 @@ pub use telex::{Method, Options};
 
 /// Type `keys` into a fresh engine and return the resulting text, applying each
 /// output the way the app does. Test notation: `<` = backspace, `|` = mouse
-/// click, uppercase = shift, `\n` = Enter.
+/// click, uppercase = shift, `\n` = Enter, `{text}` = the cursor put after text already on
+/// screen (Engine::resume).
 pub fn type_keys(engine: &mut Engine, keys: &str) -> String {
     let mut text: Vec<char> = Vec::new();
-    for ch in keys.chars() {
+    let mut chars = keys.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '{' {
+            let shown: String = chars.by_ref().take_while(|&c| c != '}').collect();
+            text = shown.chars().collect();
+            engine.resume(&shown);
+            continue;
+        }
         let (key, shift) = match ch {
             '<' => (Key::Backspace, false),
             '|' => {

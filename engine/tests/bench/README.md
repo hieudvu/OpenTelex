@@ -94,3 +94,12 @@ Một người giả lập (`prep.py --person`, bộ synthetic) có 40 lỗi tr�
   - Bộ synthetic do tác giả Vikey tạo bằng AI, nên chưa chắc giống cách người thật gõ.
 
 Các tuỳ chọn hữu ích của `examples/bench.rs`: `norestore`, `noautocorrect`, `noenglish`, `nolearn`, và `pN=V` để đổi tham số `correct::PARAMS` (đơn vị 1/100) khi tinh chỉnh.
+
+## The slip evaluation (no download)
+
+`cargo run --release --example eval` types the sentences of `tests/eval/vi.txt` with one slip
+per word (extra, doubled, missing, swapped or neighbour key, tone key early, a mark missing
+or extra) and prints how many were fixed, left, or made into another word, by kind; then what
+must not change: the same sentences typed right, names, English, code, shorthand and foreign
+words (`tests/eval/*.txt`); then the time per word end. `--show KIND` lists the failures of
+one kind. `tests/eval.rs` holds the floors (`cargo test --release --test eval`).

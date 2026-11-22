@@ -48,12 +48,11 @@ typedef struct {
     uint8_t quick_telex;     /* cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th */
     uint8_t restore_invalid; /* put the typed keys back at word end if not Vietnamese */
     uint8_t allow_zfwj;
-    uint8_t quick_start;     /* f->ph, j->gi, w->qu at word end */
-    uint8_t quick_end;       /* g->ng, h->nh, k->ch at word end */
     uint8_t upper_first;     /* capitalise the first letter of a sentence */
     uint8_t autocorrect;     /* at a space, fix a word one slip away from Vietnamese (nguwowf -> người) */
     uint8_t keep_english;    /* at word end, keep the keys of an English word (test, not tét) */
     uint8_t learn;           /* learn typos the person repairs, and fixes they undo */
+    uint8_t regional;        /* fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them */
 } OTOptions;
 
 typedef struct {
@@ -68,6 +67,9 @@ void ot_engine_free(OTEngine *engine);
 void ot_engine_set_options(OTEngine *engine, const OTOptions *opts);
 /* Forget the current line (mouse click, app switch, cursor moved). */
 void ot_engine_reset(OTEngine *engine);
+/* The cursor was put right after `before` (UTF-8 text already on screen, e.g. read through
+ * Accessibility): the next keys carry on the word that ends it ("giua" then x: "giũa"). */
+void ot_engine_resume(OTEngine *engine, const char *before);
 /* Spell checking off for the rest of the current word. */
 void ot_engine_temp_off_spelling(OTEngine *engine);
 /* Telex off for the rest of the current word. */
@@ -97,6 +99,11 @@ void ot_app_memory_free(OTAppMemory *mem);
 /* -1 if the app has no saved value yet */
 int32_t ot_app_memory_get(const OTAppMemory *mem, const char *app);
 void ot_app_memory_set(OTAppMemory *mem, const char *app, uint8_t value);
+/* Forget one entry, or everything (NULL). */
+void ot_app_memory_remove(OTAppMemory *mem, const char *app);
+size_t ot_app_memory_count(const OTAppMemory *mem);
+/* The index-th entry in key order: its key into out (NUL-terminated), returns its value or -1. */
+int32_t ot_app_memory_entry(const OTAppMemory *mem, size_t index, char *out, size_t cap);
 /* Writes the blob into out if cap is large enough; returns the blob size. */
 size_t ot_app_memory_encode(const OTAppMemory *mem, uint8_t *out, size_t cap);
 

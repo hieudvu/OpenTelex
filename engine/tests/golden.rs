@@ -1,10 +1,21 @@
 //! Golden tests: every real syllable, and the behaviour cases in golden/rules.tsv.
 use opentelex_engine::{type_keys, Engine, Method, Options};
 
-/// Options from a comma list. Restore, autocorrect, keep-English and learning are off unless "restore" / "ac" / "en" / "learn" (or
-/// "defaults", the app's defaults) is given, so the other tests check Telex itself.
+/// Options from a comma list. Restore, autocorrect, keep-English, learning, regional spelling,
+/// Quick Telex, z/f/w/j and capitals after a full stop are off unless named ("restore", "ac",
+/// "en", "learn", "regional", "quicktelex", "zfwj", "upper") or "defaults" (the app's defaults)
+/// is given, so the other tests check Telex itself.
 fn opts(spec: &str) -> Options {
-    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, ..Options::default() };
+    let mut o = Options {
+        autocorrect: false,
+        keep_english: false,
+        learn: false,
+        restore_invalid: false,
+        quick_telex: false,
+        allow_zfwj: false,
+        upper_first: false,
+        ..Options::default()
+    };
     for f in spec.split(',').filter(|f| *f != "-") {
         match f {
             "telex" => o.method = Method::Telex,
@@ -14,13 +25,12 @@ fn opts(spec: &str) -> Options {
             "oldtone" => o.modern_tone = false,
             "restore" => o.restore_invalid = true,
             "quicktelex" => o.quick_telex = true,
-            "quickstart" => o.quick_start = true,
-            "quickend" => o.quick_end = true,
             "upper" => o.upper_first = true,
             "zfwj" => o.allow_zfwj = true,
             "ac" => o.autocorrect = true,
             "en" => o.keep_english = true,
             "learn" => o.learn = true,
+            "regional" => o.regional = true,
             "defaults" => o = Options::default(),
             _ => panic!("unknown option {f}"),
         }
@@ -113,7 +123,7 @@ fn every_real_syllable_under_other_options() {
             (f.next().unwrap().to_string(), f.next().unwrap_or("").to_string())
         })
         .collect();
-    for spec in ["telex", "simple2", "restore", "telex,restore", "quickstart,quickend", "quicktelex", "zfwj", "upper"] {
+    for spec in ["telex", "simple2", "restore", "telex,restore", "quicktelex", "zfwj", "upper"] {
         let mut bad = Vec::new();
         for r in &rows {
             let (keys, want) = (&r[0], &r[1]);
@@ -133,4 +143,38 @@ fn every_real_syllable_under_other_options() {
         }
         assert!(bad.is_empty(), "[{spec}] {} wrong:\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
     }
+}
+
+/// A full stop then Enter or Tab ends a sentence too (not in rules.tsv: no newline there), and
+/// a fix undone after a full stop is learned as any other.
+#[test]
+fn full_stop_then_enter() {
+    let cases = [
+        ("giawx.\n", "giữa.\n"),
+        ("giawx.\t", "giữa.\t"),
+        ("giawx...\n", "giữa...\n"),
+        ("giawx.\nddi", "giữa.\nĐi"),
+    ];
+    let mut bad = Vec::new();
+    for (keys, want) in cases {
+        let got = type_keys(&mut Engine::new(opts("defaults")), keys);
+        if got != want {
+            bad.push(format!("{keys:?} -> {got:?}, want {want:?}"));
+        }
+    }
+    // learned as Backspace twice after a space is ("nguwowf << ,")
+    let learned = |keys: &str, word: &str| {
+        let mut e = Engine::new(opts("defaults"));
+        type_keys(&mut e, keys);
+        e.learned.list().into_iter().find(|(k, _)| *k == word).map(|(_, e)| format!("{e:?}"))
+    };
+    let want = learned("nguwowf << ,", "nguwowf");
+    assert!(want.is_some());
+    for keys in ["giawx. << ", "giawx. <<\n", "giawx. <<, "] {
+        let got = learned(keys, "giawx");
+        if got != want {
+            bad.push(format!("{keys:?} learned {got:?}, want {want:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }

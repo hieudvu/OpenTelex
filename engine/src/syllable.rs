@@ -179,7 +179,6 @@ const INITIALS: [&str; 26] = [
 ];
 const LOOSE_INITIALS: [&str; 4] = ["f", "j", "w", "z"]; // only with "allow z f w j"
 const FINALS: [&str; 8] = ["ch", "nh", "ng", "c", "m", "n", "p", "t"];
-const LOOSE_FINALS: [&str; 3] = ["g", "h", "k"]; // only with "quick end consonant"
 
 /// Vietnamese rhymes (vần): each nucleus with the finals it takes ("" = open).
 /// `gi` and `qu` are parsed as initials, so "ua"/"uy" after q are "a"/"y" here.
@@ -202,20 +201,16 @@ const RHYMES_MORE: [(&str, &str); 4] = [("ươi", " "), ("ươu", " "), ("ưu", 
 /// Is `rhyme` (vowels + final, bare letters) a Vietnamese rhyme?
 /// `prefix`: may it still grow into one ("ươ" -> "ương").
 /// `loose`: ignore ^ / horn / breve, they may still come ("viet" + e).
-pub fn rhyme_ok(rhyme: &str, prefix: bool, loose: bool, quick_end: bool) -> bool {
-    rhyme_match(rhyme, prefix, loose, quick_end, false)
+pub fn rhyme_ok(rhyme: &str, prefix: bool, loose: bool) -> bool {
+    rhyme_match(rhyme, prefix, loose, false)
 }
 
 /// `exact`: a letter without its mark does not match the marked one.
-fn rhyme_match(rhyme: &str, prefix: bool, loose: bool, quick_end: bool, exact: bool) -> bool {
+fn rhyme_match(rhyme: &str, prefix: bool, loose: bool, exact: bool) -> bool {
     let want: Vec<char> = if loose { rhyme.chars().map(strip_char).collect() } else { rhyme.chars().collect() };
     let want_open = want.iter().all(|&c| is_vowel_base(strip_char(c)));
     let n = want.len();
     full_rhymes().iter().any(|r| {
-        // quick end consonants: g, h, k stand for ng, nh, ch, so only where those may end the rhyme
-        if r.quick && !quick_end {
-            return false;
-        }
         let r = if loose { &r.bare } else { &r.chars };
         // only the vowels may still be incomplete; a final consonant must be whole
         if r.len() < n || (r.len() > n && !(prefix && want_open)) {
@@ -230,8 +225,6 @@ fn rhyme_match(rhyme: &str, prefix: bool, loose: bool, quick_end: bool, exact: b
 struct FullRhyme {
     chars: Vec<char>,
     bare: Vec<char>,
-    /// with g / h / k standing for ng / nh / ch (quick end consonants)
-    quick: bool,
 }
 
 fn full_rhymes() -> &'static [FullRhyme] {
@@ -240,17 +233,9 @@ fn full_rhymes() -> &'static [FullRhyme] {
         let mut out = Vec::new();
         for (nuc, finals) in RHYMES.iter().chain(RHYMES_MORE.iter()) {
             for fin in finals.split(' ') {
-                let quick = match fin {
-                    "ng" => Some("g"),
-                    "nh" => Some("h"),
-                    "ch" => Some("k"),
-                    _ => None,
-                };
-                for (f, q) in std::iter::once((fin, false)).chain(quick.map(|q| (q, true))) {
-                    let chars: Vec<char> = nuc.chars().chain(f.chars()).collect();
-                    let bare = chars.iter().map(|&c| strip_char(c)).collect();
-                    out.push(FullRhyme { chars, bare, quick: q });
-                }
+                let chars: Vec<char> = nuc.chars().chain(fin.chars()).collect();
+                let bare = chars.iter().map(|&c| strip_char(c)).collect();
+                out.push(FullRhyme { chars, bare });
             }
         }
         out
@@ -271,7 +256,6 @@ fn strip_char(c: char) -> char {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Rules {
     pub allow_zfwj: bool,
-    pub quick_end: bool,
     /// Spell checking off: anything may come before the last vowels, only the
     /// rhyme is checked (so ^ and horns still land on sensible letters).
     pub any_initial: bool,
@@ -322,7 +306,7 @@ fn parse_inner(letters: &[Letter], rules: Rules) -> Option<Parts> {
         let rest: String = bare[p.vowel_end..].iter().collect();
         let final_ok = rest.is_empty()
             || p.vowel_end > p.vowel_start
-                && (FINALS.contains(&rest.as_str()) || (rules.quick_end && LOOSE_FINALS.contains(&rest.as_str())));
+                && FINALS.contains(&rest.as_str());
         return final_ok.then_some(p);
     }
 
@@ -369,7 +353,7 @@ fn parse_inner(letters: &[Letter], rules: Rules) -> Option<Parts> {
         if nvow == 0 {
             return None;
         }
-        let ok = FINALS.contains(&rest.as_str()) || (rules.quick_end && LOOSE_FINALS.contains(&rest.as_str()));
+        let ok = FINALS.contains(&rest.as_str());
         if !ok {
             return None;
         }
@@ -414,7 +398,7 @@ pub fn check(letters: &[Letter], tone: Tone, rules: Rules, how: Check) -> bool {
             return false;
         }
     }
-    let ok = |r: &str| rhyme_match(r, prefix, loose, rules.quick_end, exact);
+    let ok = |r: &str| rhyme_match(r, prefix, loose, exact);
     if ok(&rhyme) {
         return true;
     }

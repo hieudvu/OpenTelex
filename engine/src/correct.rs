@@ -1,14 +1,25 @@
-//! Autocorrect: a word that came out as no Vietnamese syllable is replaced, at a space, by
-//! the likeliest real syllable one slip away ("nguwowf" -> "người", "lanwm" -> "lắm").
+//! Autocorrect: a word that came out as no Vietnamese word is replaced, at a space, by the
+//! likeliest real syllable one slip away ("nguwowf" -> "người", "nfha" -> "nhà").
 //!
-//! A slip is one key changed for a neighbouring one, one key dropped, one extra key, or two
-//! keys swapped. Each fix is scored by how common the syllable is (FrequencyWords vi_50k) and
-//! how likely that slip is; the best fix is used only when it clearly beats the next one.
+//! A slip is one extra key (pressed twice, hit with the key next to it, or a stray one), a
+//! neighbouring key for the right one, two keys swapped, a key left out, or a tone key or w
+//! typed before the letters it goes with. Every slip is typed out by the Telex rules of
+//! `telex`, and counts only if it uses every key for a real syllable (slips whose keys are the
+//! keys of no syllable are dropped first, by their bag of keys: `target_bags`). With regional
+//! spelling on, n/l, s/x, tr/ch, d/gi/r, r/g written for each other count as slips too.
 //!
-//! What is never changed (checked by the caller, `session`): a word that is Vietnamese as
-//! typed, an English word (data/english.tsv), words of fewer than three keys, words with
-//! capitals other than the first letter of a sentence, words after `. _ - /` or inside
-//! other text. The fix is always a syllable from the frequency list, never a made-up one.
+//! Each fix is scored, in natural logs: how common the syllable is (FrequencyWords vi_50k), how
+//! likely the slip, and how well it follows the word before (data/vi_pairs.bin). The best fix
+//! is used when it beats the next one by a margin and scores above a floor that rises the less
+//! the keys read as Vietnamese (a model of key n-grams, two vowel groups, f/j/z first). Fixes
+//! too close to call wait for the next word, which may choose ([`resolve`]: "tooid nay" -> tối nay).
+//!
+//! What is never changed (checked by the caller, `session`): a word of the dictionary or common
+//! in the subtitles, an English word (data/english.tsv), chat shorthand (data/vi_shorthand.txt),
+//! plain letters that read as Vietnamese without marks ("khong", "hieu"), words of fewer than
+//! three keys or without a vowel ("mng"), words with capitals other than the first letter of a
+//! sentence, words after `. _ - /` or inside other text. The fix is always a syllable of the
+//! dictionary or common in the subtitles, never a made-up one.
 //!
 //! English words typed in Vietnamese mode ([`prefer_english`]): when the keys spell an English
 //! word and the Vietnamese reading is rare or no word ("test" -> "tét", "issue" -> "isue"), the
@@ -24,16 +35,21 @@ use std::sync::OnceLock;
 
 const SYLLABLES: &str = include_str!("data/vi_syllables.tsv");
 const ENGLISH: &str = include_str!("data/english.tsv");
+/// tests/gen_dictionary_syllables.py: every syllable of the dictionary
+const DICTIONARY: &str = include_str!("data/vi_dictionary.txt");
 /// tests/train_lang_model.py: "OTLM", u32 buckets, f32 scale, f32 bias, i8 weights
+const SHORTHAND: &str = include_str!("data/vi_shorthand.txt");
 const LANG_MODEL: &[u8] = include_bytes!("data/lang_model.bin");
 /// tests/gen_pairs.py: "OTPR", u32 count, sorted u32 hashes of "a b", then u8 PMI * 16 each
 const EN_PAIRS: &[u8] = include_bytes!("data/en_pairs.bin");
+/// tests/gen_vi_pairs.py: "OTVP", the same layout, for syllables written as `canon` does
+const VI_PAIRS: &[u8] = include_bytes!("data/vi_pairs.bin");
 
 /// Scores are natural logs of words per million. Tuned on the chat benchmark (tests/bench),
 /// checked on the synthetic one. Values in hundredths.
-static PARAMS: [AtomicI32; 13] = [
+static PARAMS: [AtomicI32; 33] = [
     AtomicI32::new(150),  // MARGIN: the best fix must beat the next one by this
-    AtomicI32::new(0),    // FLOOR: and score at least this
+    AtomicI32::new(100),  // FLOOR: and score at least this
     AtomicI32::new(100),  // EN_OVER: English kept when its score beats the Vietnamese one by this
     AtomicI32::new(200),  // EN_CONTEXT: added for English after an English word, taken off after a Vietnamese one
     AtomicI32::new(200),  // EN_NEXT: added for a word kept Vietnamese when the next one is English
@@ -45,6 +61,26 @@ static PARAMS: [AtomicI32; 13] = [
     AtomicI32::new(-900), // FOREIGN_AC: keys the language model scores below this are no slip to fix ("infra", "jira")
     AtomicI32::new(-500), // FOREIGN_KEEP: and below this they stay as typed when they make no common syllable ("Sapa")
     AtomicI32::new(200),  // EN_PAIR: times how much the two words go together in English ("has been", "did you")
+    AtomicI32::new(400),  // SHORT_FLOOR: a fix for three keys or fewer must score at least this ("tak" is no tạ)
+    AtomicI32::new(-120), // SLIP_DOUBLED: a key pressed twice
+    AtomicI32::new(-260), // SLIP_STRAY_NEAR: an extra key next to the one before or after it
+    AtomicI32::new(-500), // SLIP_STRAY: an extra key from elsewhere on the keyboard
+    AtomicI32::new(-120), // SLIP_NEAR: the key beside the right one
+    AtomicI32::new(-240), // SLIP_NEAR_ROW: the key above or below the right one
+    AtomicI32::new(-200), // SLIP_SWAP: two keys the wrong way round
+    AtomicI32::new(-150), // SLIP_EARLY: a tone key or w before the letters it goes with
+    AtomicI32::new(-200), // SLIP_MISSING_MARK: a mark key left out
+    AtomicI32::new(-300), // SLIP_MISSING: any other key left out
+    AtomicI32::new(-300), // FOREIGN_FROM: keys the language model scores below this need a commoner fix,
+    AtomicI32::new(50),   // FOREIGN_SLOPE: by this much for each point below
+    AtomicI32::new(200),  // TWO_GROUPS: and so do keys with two vowel groups
+    AtomicI32::new(80),   // VI_PAIR: times how much a fix goes with the word before it ("tối nay"),
+    AtomicI32::new(500),  // VI_PAIR_MAX: up to this much
+    AtomicI32::new(250),  // QUICK_MARGIN: "ccos" is có, not chó, when có is this much commoner
+    AtomicI32::new(-150), // SLIP_REGIONAL: n/l, s/x, tr/ch, d/gi/r written for each other (regional spelling on)
+    AtomicI32::new(450),  // FOREIGN_INITIAL: keys that start with f, j or z need a fix this much commoner
+    AtomicI32::new(-150), // QUICK_USE: a fix that reads a doubled first key as Quick Telex (cc = ch)
+    AtomicI32::new(400),  // UNSURE_WITHIN: fixes this close to the best one wait for the next word to choose
 ];
 const MARGIN: usize = 0;
 const FLOOR: usize = 1;
@@ -59,6 +95,26 @@ const EN_VI_CONTEXT: usize = 9;
 const FOREIGN_AC: usize = 10;
 const FOREIGN_KEEP: usize = 11;
 const EN_PAIR: usize = 12;
+const SHORT_FLOOR: usize = 13;
+const SLIP_DOUBLED: usize = 14;
+const SLIP_STRAY_NEAR: usize = 15;
+const SLIP_STRAY: usize = 16;
+const SLIP_NEAR: usize = 17;
+const SLIP_NEAR_ROW: usize = 18;
+const SLIP_SWAP: usize = 19;
+const SLIP_EARLY: usize = 20;
+const SLIP_MISSING_MARK: usize = 21;
+const SLIP_MISSING: usize = 22;
+const FOREIGN_FROM: usize = 23;
+const FOREIGN_SLOPE: usize = 24;
+const TWO_GROUPS: usize = 25;
+const VI_PAIR: usize = 26;
+const VI_PAIR_MAX: usize = 27;
+const QUICK_MARGIN: usize = 28;
+const SLIP_REGIONAL: usize = 29;
+const FOREIGN_INITIAL: usize = 30;
+const QUICK_USE: usize = 31;
+const UNSURE_WITHIN: usize = 32;
 
 fn param(i: usize) -> f32 {
     PARAMS[i].load(Ordering::Relaxed) as f32 / 100.0
@@ -87,22 +143,66 @@ fn canon(text: &[char]) -> Option<String> {
     Some(s)
 }
 
-fn syllables() -> &'static HashMap<String, f32> {
-    static S: OnceLock<HashMap<String, f32>> = OnceLock::new();
+/// What the lists say of one syllable (written as `canon` does).
+#[derive(Clone, Copy, Default)]
+struct Entry {
+    /// how common it is (ln per million), if autocorrect may produce it
+    target: Option<f32>,
+    /// a word someone writes: of the dictionary, or common in the subtitles
+    known: bool,
+    /// of the dictionary and found in the subtitles, however seldom
+    written: bool,
+}
+
+/// A syllable only the subtitles have is a word from this many per million ("ừm", "dùm";
+/// under it: "chủa", "kông", misspellings and noise), and a fix autocorrect may make from this.
+const KNOWN_FROM: f32 = 3.0;
+const TARGET_FROM: f32 = 20.0;
+
+/// The Vietnamese word lists (the dictionary, and the counts of the subtitles), by syllable.
+fn lists() -> &'static HashMap<String, Entry> {
+    static S: OnceLock<HashMap<String, Entry>> = OnceLock::new();
     S.get_or_init(|| {
-        let mut m = HashMap::new();
+        let key = |w: &str| canon(&w.chars().collect::<Vec<_>>());
+        let mut out: HashMap<String, Entry> = HashMap::new();
+        for k in DICTIONARY.lines().filter(|l| !l.starts_with('#')).filter_map(key) {
+            out.insert(k, Entry { known: true, ..Entry::default() });
+        }
+        let mut counts: HashMap<String, f32> = HashMap::new();
         for l in SYLLABLES.lines().filter(|l| !l.starts_with('#')) {
             let Some((w, c)) = l.split_once('\t') else { continue };
-            // subtitles have some English in them: "that", "team" are not fixes
-            if w.is_ascii() && english().contains_key(w) {
+            let (Some(k), Ok(c)) = (key(w), c.parse::<f32>()) else { continue };
+            // subtitles have some English in them ("that", "team"), and English has some
+            // Vietnamese ("pho"): a word of both lists is of the one where it is commoner
+            if w.is_ascii() && english().get(w).is_some_and(|&e| e > c.ln() || !out.contains_key(&k)) {
                 continue;
             }
-            let (Some(k), Ok(c)) = (canon(&w.chars().collect::<Vec<_>>()), c.parse::<f32>()) else { continue };
-            let e = m.entry(k).or_insert(0.0);
-            *e += c;
+            *counts.entry(k).or_insert(0.0) += c;
         }
-        m.into_iter().map(|(k, c)| (k, c.ln())).collect()
+        for (k, c) in counts {
+            let e = out.entry(k).or_default();
+            // (`known` so far: of the dictionary)
+            e.written = e.known;
+            e.target = (e.known || c >= TARGET_FROM).then_some(c.ln());
+            e.known |= c >= KNOWN_FROM;
+        }
+        out
     })
+}
+
+/// Load every list now (a few milliseconds), so the first word typed does not wait for them.
+pub fn warm_up() {
+    lists();
+    english();
+    regional();
+    target_bags();
+    is_shorthand("");
+}
+
+/// Chat shorthand typed on purpose (data/vi_shorthand.txt), as lowercase keys.
+pub fn is_shorthand(keys: &str) -> bool {
+    static S: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    S.get_or_init(|| SHORTHAND.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect()).contains(keys)
 }
 
 fn english() -> &'static HashMap<&'static str, f32> {
@@ -143,6 +243,16 @@ pub fn english_score(raw: &str) -> Option<f32> {
 
 pub fn is_english(raw: &str) -> bool {
     english_score(raw).is_some()
+}
+
+/// A syllable of the dictionary, or common in the subtitles (lowercase): a word someone writes.
+pub fn known_syllable(text: &[char]) -> bool {
+    canon(text).is_some_and(|k| lists().get(&k).is_some_and(|e| e.known))
+}
+
+/// A syllable found in either list, however seldom ("líc" of "xi-líc": rare, yet written).
+pub fn seen_syllable(text: &[char]) -> bool {
+    canon(text).is_some_and(|k| lists().contains_key(&k))
 }
 
 /// A syllable in the frequency list (a Vietnamese word people use).
@@ -247,6 +357,10 @@ fn neighbours(a: char, b: char) -> bool {
 
 const TELEX_MARK_KEYS: &str = "wsfrxjdaeo";
 
+fn same_row(a: char, b: char) -> bool {
+    ["qwertyuiop", "asdfghjkl", "zxcvbnm"].iter().any(|r| r.contains(a) && r.contains(b))
+}
+
 /// Every key sequence one slip away from `raw`, as (keys kept from the start, the keys after
 /// them, log likelihood of that slip).
 fn slips(raw: &[char], style: &Style) -> Vec<(usize, Vec<char>, f32)> {
@@ -257,22 +371,32 @@ fn slips(raw: &[char], style: &Style) -> Vec<(usize, Vec<char>, f32)> {
     let mut out = Vec::new();
     let n = raw.len();
     for i in 0..n {
-        // an extra key: doubled (cos -> coos is a mark, so only the other way) or stray
+        // an extra key: pressed twice (cos -> coos is a mark, so only the other way), hit
+        // together with the key next to it, or a stray one from elsewhere (rare)
         let doubled = (i > 0 && raw[i - 1] == raw[i]) || (i + 1 < n && raw[i + 1] == raw[i]);
-        out.push((i, raw[i + 1..].to_vec(), extra + if doubled { -1.2 } else { -2.8 }));
-        // a neighbouring key
+        let with_next_key = (i > 0 && neighbours(raw[i - 1], raw[i])) || (i + 1 < n && neighbours(raw[i + 1], raw[i]));
+        let cost = if doubled { param(SLIP_DOUBLED) } else if with_next_key { param(SLIP_STRAY_NEAR) } else { param(SLIP_STRAY) };
+        out.push((i, raw[i + 1..].to_vec(), extra + cost));
+        // a neighbouring key: the one beside it far more often than the one above or below
         for c in 'a'..='z' {
             if c != raw[i] && neighbours(raw[i], c) {
                 let mut w = vec![c];
                 w.extend_from_slice(&raw[i + 1..]);
-                out.push((i, w, near - 1.0));
+                out.push((i, w, near + if same_row(raw[i], c) { param(SLIP_NEAR) } else { param(SLIP_NEAR_ROW) }));
             }
         }
         // two keys swapped
         if i + 1 < n && raw[i] != raw[i + 1] {
             let mut w = vec![raw[i + 1], raw[i]];
             w.extend_from_slice(&raw[i + 2..]);
-            out.push((i, w, swap - 2.5));
+            out.push((i, w, swap + param(SLIP_SWAP)));
+        }
+        // a tone key or w typed too early, before the letters it goes with ("nfha" is nhà,
+        // "tshee" thế): Telex takes it anywhere after them, so it is put last
+        if i + 2 < n && matches!(raw[i], 's' | 'f' | 'r' | 'x' | 'j' | 'w') {
+            let mut w = raw[i + 1..].to_vec();
+            w.push(raw[i]);
+            out.push((i, w, swap + param(SLIP_EARLY)));
         }
     }
     // a key left out: a mark key (w, a tone, the second a of aa) is the usual one
@@ -280,7 +404,7 @@ fn slips(raw: &[char], style: &Style) -> Vec<(usize, Vec<char>, f32)> {
         for c in 'a'..='z' {
             let mut w = vec![c];
             w.extend_from_slice(&raw[i..]);
-            out.push((i, w, missing + if TELEX_MARK_KEYS.contains(c) { -2.0 } else { -3.5 }));
+            out.push((i, w, missing + if TELEX_MARK_KEYS.contains(c) { param(SLIP_MISSING_MARK) } else { param(SLIP_MISSING) }));
         }
     }
     out
@@ -290,12 +414,15 @@ fn compose_opts(opts: &Options) -> Options {
     Options { autocorrect: false, keep_english: false, restore_invalid: false, ..*opts }
 }
 
-/// What the word is after `keys`, typed on their own.
-fn type_on(mut w: Word, keys: &[char], opts: &Options) -> Word {
+/// What the word is after `keys`, typed on their own; None once it can no longer become a
+/// syllable (frozen, or not Vietnamese before the last key).
+fn type_on(mut w: Word, keys: &[char], opts: &Options) -> Option<Word> {
     for &c in keys {
-        w.apply(c, false, opts);
+        if !w.apply_alive(c, false, opts) {
+            return None;
+        }
     }
-    w
+    (!w.frozen).then_some(w)
 }
 
 /// What a finished word shows (as the space would leave it).
@@ -303,9 +430,61 @@ fn finished(w: &Word, opts: &Options) -> Vec<char> {
     w.open_uo().as_ref().unwrap_or(w).render(opts)
 }
 
+/// How many of each letter key there are in `keys`.
+fn key_counts(keys: &[char]) -> [u8; 26] {
+    let mut counts = [0u8; 26];
+    for &c in keys {
+        counts[(c as u8 - b'a') as usize] += 1;
+    }
+    counts
+}
+
+/// Every one of the keys (`counts` of each) went into the word: none took back a mark, replaced
+/// a tone or was swallowed some other way ("consf" is no way to type còn, "rosoi" is one for rối).
+fn every_key_used(w: &Word, counts: &[u8; 26]) -> bool {
+    let at = |c: char| (c as u8).wrapping_sub(b'a') as usize;
+    let mut need = [0u8; 26];
+    for l in &w.letters {
+        let keys = match l.standalone {
+            Some(k) => [Some(k), None, None],
+            None => [Some(l.base), l.circ.then_some(l.base).or(l.horn.then_some('w')), l.stroke.then_some('d')],
+        };
+        for k in keys.into_iter().flatten() {
+            match need.get_mut(at(k)) {
+                Some(n) => *n += 1,
+                None => return false,
+            }
+        }
+    }
+    if let Some(k) = w.tone.key() {
+        need[at(k)] += 1;
+    }
+    // "uow" is ươ: one w for two horns
+    let uo = w.letters.windows(2).any(|p| p[0].base == 'u' && p[0].horn && p[0].standalone.is_none() && p[1].base == 'o' && p[1].horn);
+    let fits = |need: &[u8; 26]| {
+        need == counts || (uo && {
+            let mut n = *need;
+            n[at('w')] -= 1;
+            n == *counts
+        })
+    };
+    if fits(&need) {
+        return true;
+    }
+    // Quick Telex: the first key twice for two letters (cc = ch, nn = ng)
+    if let [a, b, ..] = w.letters.as_slice() {
+        if matches!((a.base, b.base), ('c' | 'k' | 'p' | 't', 'h') | ('g', 'i') | ('n', 'g') | ('q', 'u')) && !b.horn {
+            need[at(b.base)] -= 1;
+            need[at(a.base)] += 1;
+            return fits(&need);
+        }
+    }
+    false
+}
+
 /// A real syllable, from the list and by the rules.
 fn real(text: &[char], opts: &Options) -> Option<f32> {
-    let &freq = syllables().get(&canon(text)?)?;
+    let freq = lists().get(&canon(text)?)?.target?;
     let (w, _) = word_from_text(text, opts);
     if w.frozen || !syllable::check(&w.letters, w.tone, opts.rules(), syllable::Check::Exact) {
         return None;
@@ -313,13 +492,77 @@ fn real(text: &[char], opts: &Options) -> Option<f32> {
     Some(freq)
 }
 
-/// Every real syllable one slip away from `raw`, with its score, best first.
-fn candidates(raw: &[char], opts: &Options) -> Vec<(Vec<char>, f32)> {
-    candidates_at(raw, opts, None, &Style::default())
+/// The keys of a word, whatever their order: how many of each letter (hashed).
+fn bag(counts: &[u8; 26]) -> u64 {
+    counts.iter().fold(0xCBF29CE484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001B3))
 }
 
-/// `only_at`: only a neighbouring vowel or w in place of that key.
-fn candidates_at(raw: &[char], opts: &Options, only_at: Option<usize>, style: &Style) -> Vec<(Vec<char>, f32)> {
+/// The bag of keys of every syllable autocorrect may produce, however it is typed: Telex takes
+/// the mark keys in any order, so keys that use every key for a syllable have its bag. Lets
+/// `candidates` drop nearly every slip without typing it out.
+fn target_bags() -> &'static HashSet<u64> {
+    static S: OnceLock<HashSet<u64>> = OnceLock::new();
+    S.get_or_init(|| {
+        let mut out = HashSet::new();
+        for k in lists().iter().filter(|(_, e)| e.target.is_some()).map(|(k, _)| k) {
+            let mut counts = [0u8; 26];
+            let mut add = |c: char| counts[(c as u8 - b'a') as usize] += 1;
+            let letters: Vec<char> = k.chars().collect();
+            for &ch in &letters {
+                match ch {
+                    'â' => "aa".chars().for_each(&mut add),
+                    'ă' => "aw".chars().for_each(&mut add),
+                    'ê' => "ee".chars().for_each(&mut add),
+                    'ô' => "oo".chars().for_each(&mut add),
+                    'ơ' => "ow".chars().for_each(&mut add),
+                    'ư' => "uw".chars().for_each(&mut add),
+                    'đ' => "dd".chars().for_each(&mut add),
+                    c if c.is_ascii_lowercase() => add(c),
+                    _ => {}
+                }
+            }
+            let at = |c: char| (c as u8 - b'a') as usize;
+            // "uow" is ươ; a w by itself is ư (Telex, Simple Telex 2)
+            let mut typings = vec![counts];
+            if letters.windows(2).any(|p| p == ['ư', 'ơ']) {
+                let mut c = counts;
+                c[at('w')] -= 1;
+                typings.push(c);
+            }
+            if letters.contains(&'ư') {
+                let mut c = counts;
+                c[at('u')] -= 1;
+                typings.push(c);
+            }
+            for c in typings {
+                out.insert(bag(&c));
+                // Quick Telex: cc = ch, gg = gi, kk = kh, nn = ng, qq = qu, pp = ph, tt = th
+                let second = match letters.as_slice() {
+                    ['c' | 'k' | 'p' | 't', 'h', ..] => 'h',
+                    ['g', 'i', ..] => 'i',
+                    ['n', 'g', ..] => 'g',
+                    ['q', 'u', ..] => 'u',
+                    _ => continue,
+                };
+                let mut q = c;
+                q[at(second)] -= 1;
+                q[at(letters[0])] += 1;
+                out.insert(bag(&q));
+            }
+        }
+        out
+    })
+}
+
+/// Every real syllable one slip away from `raw`, with its score (how common it is, how likely
+/// the slip, how well it follows the word `before`), best first.
+fn candidates(raw: &[char], opts: &Options, style: &Style, before: &str) -> Vec<(Vec<char>, f32)> {
+    candidates_by(raw, opts, style, before, true)
+}
+
+/// `quick`: skip the slips whose keys are the keys of no syllable (false: type out every one,
+/// to check that the shortcut loses nothing).
+fn candidates_by(raw: &[char], opts: &Options, style: &Style, before: &str, quick: bool) -> Vec<(Vec<char>, f32)> {
     let o = compose_opts(opts);
     // the word after each prefix of the keys, shared by every slip after it
     let mut states = vec![Word::default()];
@@ -333,34 +576,54 @@ fn candidates_at(raw: &[char], opts: &Options, only_at: Option<usize>, style: &S
     // slips before it can
     let ok = |w: &Word| !w.frozen && syllable::check(&w.letters, w.tone, o.rules(), syllable::Check::Loose);
     let dead = (0..=raw.len()).find(|&k| !ok(&states[k])).unwrap_or(usize::MAX);
-    let mut seen: HashSet<Vec<char>> = HashSet::new();
     let mut best: HashMap<Vec<char>, f32> = HashMap::new();
+    // the bag of the keys before each place
+    let bags = target_bags();
+    let kept: Vec<[u8; 26]> = (0..=raw.len()).map(|i| key_counts(&raw[..i])).collect();
     for (i, rest, cost) in slips(raw, style) {
         if i >= dead {
             continue;
         }
-        // the key at i is changed for its neighbour ("rosoli" is no rối without its l)
-        // and it was a vowel or w, which joins the two groups
-        if only_at.is_some_and(|k| {
-            k != i || rest.len() != raw.len() - i || rest[1..] != raw[i + 1..] || !matches!(rest[0], 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'w')
-        }) {
+        let mut counts = kept[i];
+        for &c in &rest {
+            counts[(c as u8 - b'a') as usize] += 1;
+        }
+        if quick && !bags.contains(&bag(&counts)) {
             continue;
         }
-        let mut keys = raw[..i].to_vec();
-        keys.extend_from_slice(&rest);
-        if !seen.insert(keys) {
+        let Some(w) = type_on(states[i].clone(), &rest, &o) else { continue };
+        if !every_key_used(&w, &counts) {
             continue;
         }
-        let text = finished(&type_on(states[i].clone(), &rest, &o), &o);
+        let text = finished(&w, &o);
         if text == typed {
             continue;
         }
         if let Some(freq) = real(&text, &o) {
+            // Quick Telex read the first key, typed twice, as two letters ("ccungx" as chúng
+            // with x for s): a shortcut few use, against a key pressed twice (cũng)
+            let key = |k: usize| if k < i { raw[k] } else { rest[k - i] };
+            let quick = o.quick_telex && i + rest.len() >= 2 && key(0) == key(1) && w.letters.get(1).is_some_and(|l| l.base != key(0));
             let e = best.entry(text).or_insert(f32::MIN);
-            *e = e.max(freq + cost);
+            *e = e.max(freq + cost + if quick { param(QUICK_USE) } else { 0.0 });
+        }
+    }
+    // a regional spelling of a real word ("nàm" is làm, "xẽ" sẽ)
+    if opts.regional {
+        for v in regional_variants(&typed.iter().collect::<String>()) {
+            let text: Vec<char> = v.chars().collect();
+            if let Some(freq) = real(&text, &o) {
+                let e = best.entry(text).or_insert(f32::MIN);
+                *e = e.max(freq + param(SLIP_REGIONAL));
+            }
         }
     }
     let mut ranked: Vec<(Vec<char>, f32)> = best.into_iter().collect();
+    if !before.is_empty() {
+        for (text, score) in ranked.iter_mut() {
+            *score += pair_lean_vi(before, &text.iter().collect::<String>());
+        }
+    }
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     ranked
 }
@@ -383,36 +646,114 @@ fn vowel_groups(raw: &[char]) -> usize {
     groups
 }
 
-/// Where one key splits the keys into two vowel groups ("chuqa": the q), if it does.
-fn splitting_key(raw: &[char]) -> Option<usize> {
-    (0..raw.len()).find(|&i| {
-        let mut w = raw.to_vec();
-        w.remove(i);
-        !matches!(raw[i], 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'w') && vowel_groups(&w) == 1
-            && i > 0 && i + 1 < raw.len()
-    })
+/// What the best fix must score for the keys `raw` to count as a slip of it and not as a word
+/// of their own (a name, an abbreviation, a word of another language).
+fn floor(raw: &[char]) -> f32 {
+    let keys: String = raw.iter().collect();
+    let mut floor = if raw.len() <= 3 { param(SHORT_FLOOR) } else { param(FLOOR) };
+    // the less the keys read as Telex for a Vietnamese word, the commoner the fix must be
+    let lm = vietnamese_keys_score(&keys);
+    if lm < param(FOREIGN_FROM) {
+        floor += (param(FOREIGN_FROM) - lm) * param(FOREIGN_SLOPE);
+    }
+    // f, j, z start no Vietnamese word (they are tone keys), and many foreign ones; before
+    // a consonant they start none at all but with l or r ("fcais", "jhown": a stray key)
+    if matches!(raw[0], 'f' | 'j' | 'z') && raw.get(1).is_none_or(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y' | 'w' | 'l' | 'r')) {
+        floor += param(FOREIGN_INITIAL);
+    }
+    // two vowel groups: a syllable has one ("rosoli", "tarsier")
+    if vowel_groups(raw) >= 2 {
+        floor += param(TWO_GROUPS);
+    }
+    floor
 }
 
-/// The fix for the lowercase keys `raw`, if one clearly wins.
+/// What autocorrect makes of the keys of a word.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fix {
+    /// one fix clearly wins
+    Sure(Vec<char>),
+    /// a slip, but of two or more words about as likely ("tooid": tôi, tối), best first with
+    /// their scores: the next word may tell ([`resolve`])
+    Unsure(Vec<(Vec<char>, f32)>),
+    None,
+}
+
+impl Fix {
+    pub fn sure(self) -> Option<Vec<char>> {
+        match self {
+            Fix::Sure(w) => Some(w),
+            _ => None,
+        }
+    }
+}
+
+/// The fix for the lowercase keys `raw` typed after the word `before` ("" if none).
 /// `style`: this person's slips weigh as often as they make them.
-pub fn fix(raw: &[char], opts: &Options, style: &Style) -> Option<Vec<char>> {
-    // two vowel groups: only a neighbouring key for the one between them ("chuqa" -> chưa)
-    let only_at = match vowel_groups(raw) {
-        0 | 1 => None,
-        2 => Some(splitting_key(raw)?),
-        _ => return None,
-    };
-    let ranked = candidates_at(raw, opts, only_at, style);
-    let (text, score) = ranked.first()?.clone();
+pub fn fix(raw: &[char], opts: &Options, style: &Style, before: &str) -> Fix {
+    // no vowel: an abbreviation ("mng", "ntn", "css"), not a slip, but for a longer one that
+    // ends in a tone key ("mnhf" is mình with a slip, "khps" khó)
+    let groups = vowel_groups(raw);
+    if groups > 2 || (groups == 0 && !(raw.len() >= 4 && matches!(raw[raw.len() - 1], 's' | 'f' | 'r' | 'x' | 'j'))) {
+        return Fix::None;
+    }
+    let mut ranked = candidates(raw, opts, style, before);
+    let Some((text, score)) = ranked.first().cloned() else { return Fix::None };
+    if score < floor(raw) {
+        return Fix::None;
+    }
     let next = ranked.get(1).map(|r| r.1).unwrap_or(f32::MIN);
-    (score >= param(FLOOR) && score - next >= param(MARGIN)).then_some(text)
+    if score - next >= param(MARGIN) {
+        return Fix::Sure(text);
+    }
+    ranked.retain(|r| score - r.1 < param(UNSURE_WITHIN));
+    ranked.truncate(6);
+    Fix::Unsure(ranked)
 }
 
-/// For the benchmark and tests: every fix with its score, best first.
+/// The fix among `fixes` (from [`Fix::Unsure`]) that the next word `next` (lowercase) picks:
+/// the one it goes with ("tối" before "nay"), if that one now clearly wins.
+pub fn resolve(fixes: &[(Vec<char>, f32)], next: &str) -> Option<Vec<char>> {
+    let mut scored: Vec<(&Vec<char>, f32, f32)> = fixes
+        .iter()
+        .map(|(text, score)| {
+            let lean = pair_lean_vi(&text.iter().collect::<String>(), next);
+            (text, score + lean, lean)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let (text, score, lean) = *scored.first()?;
+    let second = scored.get(1).map(|r| r.1).unwrap_or(f32::MIN);
+    (lean > 0.0 && score - second >= param(MARGIN)).then(|| text.clone())
+}
+
+/// For the benchmark and tests: every fix with its score, best first, and the score the best
+/// one needs.
 #[doc(hidden)]
-pub fn ranked(raw: &str, opts: &Options) -> Vec<(String, f32)> {
+pub fn ranked(raw: &str, before: &str, opts: &Options) -> (Vec<(String, f32)>, f32) {
     let raw: Vec<char> = raw.chars().collect();
-    candidates(&raw, opts).into_iter().map(|(t, s)| (t.into_iter().collect(), s)).collect()
+    (candidates(&raw, opts, &Style::default(), before).into_iter().map(|(t, s)| (t.into_iter().collect(), s)).collect(), floor(&raw))
+}
+
+/// Quick Telex made `shown` (lowercase) of the keys `raw`, whose first key is doubled ("ccos" is
+/// chó, "ccar" chả): the word without the doubled key (có, cả), if it is so much commoner, by
+/// itself or after the word `before`, that a key pressed twice is far the likelier story.
+pub fn doubled_first_key(raw: &[char], shown: &[char], opts: &Options, before: &str) -> Option<Vec<char>> {
+    let o = compose_opts(opts);
+    let w = type_on(Word::default(), &raw[1..], &o)?;
+    if !every_key_used(&w, &key_counts(&raw[1..])) {
+        return None;
+    }
+    let text = finished(&w, &o);
+    let lean = |t: &[char]| if before.is_empty() { 0.0 } else { pair_lean_vi(before, &t.iter().collect::<String>()) };
+    let plain = real(&text, &o)? + lean(&text);
+    let quick = vietnamese_score(shown, &o)? + lean(shown);
+    (plain - quick >= param(QUICK_MARGIN)).then_some(text)
+}
+
+/// What the word before adds to a fix that goes with it ("tối nay", not "tôi nay").
+pub fn pair_lean_vi(a: &str, b: &str) -> f32 {
+    param(VI_PAIR) * vietnamese_pair(a, b).min(param(VI_PAIR_MAX))
 }
 
 #[cfg(test)]
@@ -434,9 +775,49 @@ mod tests {
         assert_eq!((g("rosoli"), g("gisarme"), g("tarsier"), g("api")), (2, 2, 1, 2));
     }
 
+    /// Dropping slips by their bag of keys loses no fix: the same candidates as typing out every
+    /// slip, for real slips of every kind and for every method.
+    #[test]
+    fn bags_lose_no_candidate() {
+        let words = ["nguwowif", "dduwowcj", "khoong", "truwowngf", "nghieeng", "quyeenr", "gif", "giuwax", "thuowr", "nhuwngx", "cuar", "vieejt", "ddaay", "hoawcj", "khuyur", "uwowng", "ooi", "awn"];
+        let mut seed = 0x9E3779B97F4A7C15u64;
+        let mut rand = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let mut checked = 0;
+        for method in [crate::telex::Method::SimpleTelex1, crate::telex::Method::SimpleTelex2, crate::telex::Method::Telex] {
+            let opts = Options { method, regional: true, ..Options::default() };
+            for w in words {
+                for _ in 0..60 {
+                    let mut k: Vec<char> = w.chars().collect();
+                    let at = rand(k.len());
+                    match rand(5) {
+                        0 => {
+                            k.remove(at);
+                        }
+                        1 => k.insert(at, (b'a' + rand(26) as u8) as char),
+                        2 => k[at] = (b'a' + rand(26) as u8) as char,
+                        3 => k.swap(at, (at + 1) % w.len()),
+                        _ => k.insert(0, k[0]),
+                    }
+                    if k.len() < 2 {
+                        continue;
+                    }
+                    let style = Style::default();
+                    assert_eq!(candidates_by(&k, &opts, &style, "", true), candidates_by(&k, &opts, &style, "", false), "{k:?}");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 3000);
+    }
+
     #[test]
     fn data_loads() {
-        assert!(syllables().len() > 5000);
+        assert!(lists().values().filter(|e| e.target.is_some()).count() > 5000);
         assert!(is_english("review") && is_english("reviews") && is_english("dont") && !is_english("nguwowf"));
     }
 }
@@ -467,12 +848,11 @@ pub fn vietnamese_keys_score(keys: &str) -> f32 {
     sum as f32 * scale + bias
 }
 
-/// How much more often the English words `a b` come one after the other than by chance (ln;
-/// 0 if not much more, or not in the table). Lowercase.
-pub fn english_pair(a: &str, b: &str) -> f32 {
-    let m = EN_PAIRS;
+/// A pair table (tests/gen_pairs.py, tests/gen_vi_pairs.py): 4 bytes of name, u32 count, the
+/// sorted u32 hashes of "a b", then one u8 each, PMI * 16. 0 if the pair is not in it.
+fn pair_in(m: &[u8], a: &str, b: &str) -> f32 {
     let n = u32::from_le_bytes([m[4], m[5], m[6], m[7]]) as usize;
-    if a.is_empty() || b.is_empty() || !a.is_ascii() || !b.is_ascii() {
+    if a.is_empty() || b.is_empty() {
         return 0.0;
     }
     let mut h: u32 = 0x811C9DC5;
@@ -492,6 +872,24 @@ pub fn english_pair(a: &str, b: &str) -> f32 {
     0.0
 }
 
+/// How much more often the English words `a b` come one after the other than by chance (ln;
+/// 0 if not much more, or not in the table). Lowercase.
+pub fn english_pair(a: &str, b: &str) -> f32 {
+    if !a.is_ascii() || !b.is_ascii() {
+        return 0.0;
+    }
+    pair_in(EN_PAIRS, a, b)
+}
+
+/// The same for the Vietnamese syllables `a b` (lowercase, either tone placement).
+pub fn vietnamese_pair(a: &str, b: &str) -> f32 {
+    let key = |w: &str| canon(&w.chars().collect::<Vec<_>>());
+    match (key(a), key(b)) {
+        (Some(a), Some(b)) => pair_in(VI_PAIRS, &a, &b),
+        _ => 0.0,
+    }
+}
+
 /// What `english_pair` adds to the lean to English.
 pub fn pair_lean(a: &str, b: &str) -> f32 {
     param(EN_PAIR) * english_pair(a, b)
@@ -507,5 +905,157 @@ pub fn looks_foreign(keys: &str) -> bool {
 /// ("Sapa", not "Sâp"). Strict: rare syllables typed in an odd order ("mama" for mâm) are
 /// still Vietnamese far more often than names.
 pub fn keep_foreign(keys: &str, shown: &[char], opts: &Options) -> bool {
-    vietnamese_score(shown, opts).is_some_and(|v| v < -2.5) && vietnamese_keys_score(keys) < param(FOREIGN_KEEP)
+    // (under one in a million when the hat came a letter late, as no one types Vietnamese:
+    // "momo" is no môm)
+    let late_hat = typing_order(keys, shown).1 == Some(true);
+    let rare = if late_hat { 0.0 } else { -2.5 };
+    vietnamese_score(shown, opts).is_some_and(|v| v < rare) && vietnamese_keys_score(keys) < param(FOREIGN_KEEP)
+}
+
+// Regional spelling (Options::regional): n/l, s/x, tr/ch, d/gi/r, r/g written for each other the
+// way they are said in some regions. Both spellings are usually real words (nam/lam,
+// sinh/xinh), so a word is changed only by the word next to it (data/vi_regional.tsv: "nàm
+// việc" -> làm việc, the pair seen far more often than the slip) or, alone, when the slip is
+// found in no text and exactly one variant is a common word ("xẽ" -> sẽ).
+
+/// tests/gen_regional.py: "a b<TAB>count<TAB>sides" (which word may change towards the pair:
+/// 1 the first, 2 the second), and "slip<TAB>word" for single words.
+const REGIONAL: &str = include_str!("data/vi_regional.tsv");
+
+struct Regional {
+    pairs: HashMap<(&'static str, &'static str), (u32, u8)>,
+    singles: HashMap<&'static str, &'static str>,
+}
+
+fn regional() -> &'static Regional {
+    static R: OnceLock<Regional> = OnceLock::new();
+    R.get_or_init(|| {
+        let mut r = Regional { pairs: HashMap::new(), singles: HashMap::new() };
+        for l in REGIONAL.lines().filter(|l| !l.starts_with('#')) {
+            let f: Vec<&str> = l.split('\t').collect();
+            match (f.as_slice(), f[0].split_once(' ')) {
+                ([_, c, s], Some((a, b))) => {
+                    if let (Ok(c), Ok(s)) = (c.parse(), s.parse()) {
+                        r.pairs.insert((a, b), (c, s));
+                    }
+                }
+                ([x, w], None) => {
+                    r.singles.insert(x, w);
+                }
+                _ => {}
+            }
+        }
+        r
+    })
+}
+
+/// The other regional spellings of the lowercase syllable `w` ("nàm": làm; "gì": dì, rì).
+pub fn regional_variants(w: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (a, b) in [("n", "l"), ("l", "n"), ("s", "x"), ("x", "s"), ("tr", "ch"), ("ch", "tr")] {
+        if w.starts_with(a) && !w[a.len()..].starts_with('h') && !(a == "n" && w.starts_with("ng")) {
+            out.push(format!("{b}{}", &w[a.len()..]));
+        }
+    }
+    // d / r / gi: "gi" + vowel ("già"), but just g before i ("gì")
+    let is_i = |c: char| "iìíỉĩị".contains(c);
+    let chars: Vec<char> = w.chars().collect();
+    let rest: Option<String> = match chars.as_slice() {
+        ['d' | 'r', r @ ..] if !r.is_empty() => Some(r.iter().collect()),
+        ['g', 'i', v, ..] if syllable::split_tone(*v).is_some_and(|(b, _)| "aăâeêioôơuưy".contains(b)) => Some(chars[2..].iter().collect()),
+        ['g', i, ..] if is_i(*i) => Some(chars[1..].iter().collect()),
+        _ => None,
+    };
+    if let Some(rest) = rest {
+        let first = rest.chars().next().unwrap();
+        for init in ['d', 'r', 'g'] {
+            if init != chars[0] {
+                out.push(match init {
+                    'g' if is_i(first) => format!("g{rest}"),
+                    'g' => format!("gi{rest}"),
+                    c => format!("{c}{rest}"),
+                });
+            }
+        }
+    }
+    // r / g in the south ("con rái" for con gái): g before a, o, u; gh before e, i
+    let front = |c: char| syllable::split_tone(c).is_some_and(|(b, _)| "eêi".contains(b));
+    let vowel = |c: char| syllable::split_tone(c).is_some_and(|(b, _)| "aăâeêioôơuưy".contains(b));
+    match chars.as_slice() {
+        ['r', v, ..] => out.push(format!("{}{}", if front(*v) { "gh" } else { "g" }, chars[1..].iter().collect::<String>())),
+        ['g', 'h', _, ..] => out.push(format!("r{}", chars[2..].iter().collect::<String>())),
+        ['g', v, ..] if *v != 'i' && !is_i(*v) && vowel(*v) => out.push(format!("r{}", chars[1..].iter().collect::<String>())),
+        _ => {}
+    }
+    out.retain(|v| v != w);
+    out
+}
+
+/// The word meant for the lowercase syllable `w` alone, if it is a regional slip found in no text.
+pub fn regional_single(w: &str) -> Option<&'static str> {
+    // (a word of the dictionary that people do write, however seldom, is never changed by
+    // itself: "nùi" is no lùi)
+    let written = |w: &str| canon(&w.chars().collect::<Vec<_>>()).is_some_and(|k| lists().get(&k).is_some_and(|e| e.written));
+    regional().singles.get(w).copied().filter(|_| !written(w))
+}
+
+/// The pair of lowercase words `a b` is in the table: a pair people write.
+pub fn regional_known(a: &str, b: &str) -> bool {
+    regional().pairs.contains_key(&(a, b))
+}
+
+/// The word meant for `a` (`second` false) or `b` (true) when `a b` is a regional slip of a
+/// far commoner pair, with how often that pair occurs.
+pub fn regional_pair(a: &str, b: &str, second: bool) -> Option<(u32, String)> {
+    let r = regional();
+    // a pair people write, in the news or in talk ("ăn cơm chưa" is no cơm trưa)
+    if r.pairs.contains_key(&(a, b)) || vietnamese_pair(a, b) > 0.0 {
+        return None;
+    }
+    let mut found: Vec<(u32, String)> = Vec::new();
+    for v in regional_variants(if second { b } else { a }) {
+        let key = if second { (a, v.as_str()) } else { (v.as_str(), b) };
+        if let Some(&(c, s)) = r.pairs.get(&key) {
+            if s & if second { 2 } else { 1 } != 0 {
+                found.push((c, v));
+            }
+        }
+    }
+    // the word as typed is far the commoner one: it was meant ("cả buổi chưa ra" is no buổi trưa)
+    let typed = if second { b } else { a };
+    let common = |w: &str| vietnamese_score(&w.chars().collect::<Vec<_>>(), &Options::default()).unwrap_or(-3.0);
+    found.retain(|(_, v)| common(typed) - common(v) < 1.6);
+    found.sort_by(|x, y| y.0.cmp(&x.0));
+    match found.as_slice() {
+        [] => None,
+        // two readings: only one far ahead of the other
+        [best, next, ..] if best.0 < 4 * next.0 => None,
+        [best, ..] => Some(best.clone()),
+    }
+}
+
+#[cfg(test)]
+mod regional_tests {
+    use super::*;
+
+    #[test]
+    fn variants() {
+        let v = |w: &str| {
+            let mut v = regional_variants(w);
+            v.sort();
+            v
+        };
+        assert_eq!(v("nàm"), ["làm"]);
+        assert_eq!(v("gì"), ["dì", "rì"]);
+        assert_eq!(v("già"), ["dà", "rà"]);
+        assert_eq!(v("dất"), ["giất", "rất"]);
+        assert_eq!(v("rái"), ["dái", "giái", "gái"]);
+        assert_eq!((v("gái"), v("ghế"), v("rế")), (vec!["rái".to_string()], vec!["rế".to_string()], vec!["dế".to_string(), "ghế".to_string(), "giế".to_string()]));
+        assert_eq!(v("trung"), ["chung"]);
+        assert!(v("nghe").is_empty() && v("nhà").is_empty() && v("chung") == ["trung"]);
+        assert_eq!(regional_single("xẽ"), Some("sẽ"));
+        assert_eq!(regional_pair("nàm", "việc", false).map(|r| r.1), Some("làm".into()));
+        assert_eq!(regional_pair("miền", "lam", true).map(|r| r.1), Some("nam".into()));
+        assert_eq!(regional_pair("làm", "việc", false), None);
+    }
 }

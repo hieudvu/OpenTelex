@@ -1,0 +1,25 @@
+# Names, brands and abbreviations in a Vietnamese sentence: the sentence comes out as meant.
+gửi cho anh Hieu cái này nha
+chị Linh ơi, em Minh gọi chị kìa
+mình dùng Google Docs để viết
+mở Slack lên xem tin nhắn đi
+họp qua Zoom hay Teams vậy?
+anh Nguyen Van An đã xác nhận rồi
+cài Docker với Kubernetes trên máy mới
+em chuyển tiền qua Momo cho chị nhé
+tuần sau mình đi Sapa chơi
+đặt xe Grab về nhà đi
+gửi qua Zalo cho mình nha
+xem trên YouTube có hướng dẫn đó
+mình mới mua iPhone với MacBook
+dùng Figma vẽ lại cái màn hình này
+hỏi ChatGPT thử xem sao
+anh Tuan với chị Hoa đang ở Singapore
+code viết bằng Python hay Rust vậy?
+đăng lên Facebook với Instagram chưa?
+bên AWS báo giá cao hơn Azure
+em là Khanh, bên phòng IT
+báo cáo KPI quý này gửi cho CEO chưa?
+mua ở Shopee hay Lazada rẻ hơn?
+cài Windows hay Linux cho máy này?
+dự án dùng React với Nodejs

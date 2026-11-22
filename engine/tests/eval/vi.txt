@@ -1,0 +1,117 @@
+# Vietnamese chat and work sentences (some with English tech words), as the person means them.
+# examples/eval.rs types each one in Telex, clean and with one slip in one word.
+hôm nay trời đẹp quá, đi cà phê không?
+mình đang họp, lát nữa gọi lại nha
+anh ơi cho em hỏi cái này với
+chị gửi giúp em file báo cáo tuần trước được không?
+tối nay ăn gì nhỉ, em đói lắm rồi
+để mình kiểm tra lại rồi báo sau nhé
+cảm ơn bạn nhiều, mình nhận được rồi
+bạn đang ở đâu vậy, mình tới nơi rồi nè
+không sao đâu, chuyện nhỏ thôi mà
+em xin phép nghỉ chiều nay vì có việc gia đình
+ngày mai mấy giờ mình bắt đầu họp vậy?
+cái này làm thế nào nhỉ, ai biết chỉ mình với
+mình nghĩ là nên làm lại từ đầu thì tốt hơn
+đợi mình năm phút, sắp xong rồi
+trên đường về nhớ mua giúp mẹ ít rau nhé
+con đã ăn cơm chưa, mẹ nấu canh chua rồi đó
+cuối tuần này cả nhà mình đi biển chơi đi
+dạo này công việc bận quá nên không có thời gian nghỉ
+tiền điện tháng này tăng nhiều thật
+anh đã chuyển khoản cho em rồi đó, kiểm tra giúp anh
+số điện thoại của chị ấy là bao nhiêu vậy?
+mình không hiểu tại sao nó lại bị lỗi như vậy
+giữa tuần sau bên mình sẽ gửi hợp đồng qua
+người ta nói vậy chứ mình cũng chưa chắc lắm
+những việc này cần phải làm xong trước thứ sáu
+được rồi, để em sửa lại ngay bây giờ
+thật ra thì mình cũng muốn thử một lần cho biết
+nếu có vấn đề gì thì nhắn cho mình liền nha
+bao giờ thì bạn rảnh, mình muốn gặp nói chuyện một chút
+nhà mình ở gần trường học nên đi bộ cũng được
+trời mưa to quá, chắc phải ở lại công ty thêm lúc nữa
+chúc mừng sinh nhật, chúc bạn luôn vui vẻ và khỏe mạnh
+xin lỗi vì đã trả lời muộn, hôm qua mình ngủ sớm
+mọi người ơi, chiều nay liên hoan ở quán cũ nhé
+giá này hơi cao, bên em có giảm thêm được không?
+đường này hay kẹt xe lắm, nên đi sớm một chút
+quyển sách đó rất hay, bạn nên đọc thử
+em đang học tiếng Anh mỗi tối sau giờ làm
+khách hàng muốn đổi lịch sang sáng thứ hai tuần tới
+tôi sẽ trình bày kế hoạch trong buổi họp ngày mai
+việc đó khó hơn mình tưởng nhiều
+thằng bé nhà chị năm nay lên lớp mấy rồi?
+bác sĩ dặn phải uống thuốc đúng giờ và nghỉ ngơi nhiều
+quên mất, mình chưa gửi thư cho anh ấy
+kết quả thế nào rồi, có tin gì mới chưa?
+ừ, vậy cũng được, miễn là kịp thời hạn
+không biết nữa, để hỏi lại sếp xem sao
+hình như mình để quên chìa khóa ở văn phòng rồi
+mấy đứa nhỏ thích chơi ngoài sân hơn ở trong nhà
+làm ơn nói chậm lại một chút, tôi nghe không rõ
+chương trình này chạy chậm quá, cần tối ưu lại
+thời tiết miền Bắc mùa này lạnh và khô
+vẫn còn nhiều chỗ chưa ổn, cần xem kỹ hơn
+từ từ thôi, không cần phải vội đâu
+nghe nói tuần sau công ty tổ chức du lịch
+đúng rồi, chính xác là như thế
+phải chăng chúng ta đã hiểu sai yêu cầu của khách?
+tất cả mọi thứ đều đã sẵn sàng cho buổi ra mắt
+rất vui được làm việc cùng các bạn trong dự án này
+luôn luôn lắng nghe, lâu lâu mới hiểu
+ông bà ngoại khỏe không, lâu rồi cháu chưa về thăm
+trước khi đi ngủ nhớ tắt đèn và khóa cửa
+buổi sáng mình thường uống một ly nước ấm
+thử nghĩ xem, nếu là bạn thì bạn sẽ làm gì?
+chuyến bay bị hoãn hai tiếng vì thời tiết xấu
+phòng họp tầng ba đã có người đặt trước rồi
+hướng dẫn chi tiết mình để ở trong tài liệu
+lương tháng này về chưa mọi người?
+gặp nhau ở cổng trường lúc bảy giờ tối nha
+vui lòng xác nhận lại thông tin giúp em ạ
+sao hôm qua không thấy bạn đi tập?
+ngon quá, quán này nấu phở đỉnh thật
+mệt ghê, chạy việc cả ngày chưa được nghỉ
+thôi kệ đi, chuyện qua rồi nghĩ nhiều làm gì
+vừa mới ăn xong, giờ buồn ngủ quá
+khi nào xong thì báo mình một tiếng
+hai bên đã thống nhất phương án cuối cùng
+một số người dùng phản ánh ứng dụng bị treo
+theo em thì nên chia nhỏ công việc ra cho dễ quản lý
+chắc chắn rồi, mình sẽ có mặt đúng giờ
+tại sao lại không thử cách khác xem?
+để đó mình xử lý cho, bạn về trước đi
+ít nhất cũng phải mất ba ngày mới xong
+học thêm một ngôn ngữ mới không bao giờ là thừa
+nước ngoài họ làm khác mình nhiều lắm
+suy nghĩ kỹ trước khi quyết định nhé
+# mixed with English tech words
+deploy cái này lên staging nha
+review PR giúp mình với, cần merge trước năm giờ
+mình vừa push code lên rồi, bạn pull về thử xem
+server bị down từ sáng, đang restart lại
+cái bug này khó fix quá, debug cả buổi chưa ra
+build bị fail rồi, ai check log giúp với
+meeting dời sang ba giờ chiều nha mọi người
+update giúp mình cái ticket đó trên jira
+để mình tạo branch mới rồi làm tiếp
+test trên local thì chạy ngon mà lên production lại lỗi
+cần thêm một cái index cho bảng user để query nhanh hơn
+anh gửi em cái link design với ạ
+deadline là thứ sáu tuần này, cố gắng kịp nha
+feedback của khách khá tốt, chỉ cần sửa vài chỗ nhỏ
+mình đang viết unit test cho phần login
+nhớ backup database trước khi chạy migration
+config sai nên service không lên được
+em gửi email cho team rồi, chờ họ confirm
+cái API này trả về lỗi năm trăm suốt
+ai có token mới thì share cho mình với
+dùng cache đi cho đỡ gọi database nhiều lần
+chạy lại pipeline giúp mình, lần trước bị timeout
+phần frontend xong rồi, còn backend đang làm
+đã merge vào main, mọi người rebase lại nhé
+laptop của mình hết pin rồi, ai có sạc không?
+sprint này team mình có mười task cần hoàn thành
+log báo lỗi kết nối, chắc do mạng chậm
+đang chờ review, xong sẽ release ngay trong tối nay

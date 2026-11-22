@@ -49,6 +49,29 @@ impl AppMemory {
     pub fn set(&mut self, app: &str, value: u8) {
         self.apps.insert(app.to_string(), value);
     }
+
+    /// Forget one entry, or everything (`None`).
+    pub fn remove(&mut self, app: Option<&str>) {
+        match app {
+            Some(a) => {
+                self.apps.remove(a);
+            }
+            None => self.apps.clear(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.apps.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.apps.is_empty()
+    }
+
+    /// The `i`-th entry in key order.
+    pub fn entry(&self, i: usize) -> Option<(&str, u8)> {
+        self.apps.iter().nth(i).map(|(k, &v)| (k.as_str(), v))
+    }
 }
 
 #[cfg(test)]
@@ -65,5 +88,19 @@ mod tests {
         assert_eq!(AppMemory::decode(&blob), m);
         assert_eq!(AppMemory::decode(&blob[..blob.len() - 1]).get("com.apple.Terminal"), None);
         assert_eq!(AppMemory::decode(&[]), AppMemory::default());
+    }
+
+    #[test]
+    fn list_and_remove() {
+        let mut m = AppMemory::default();
+        m.set("com.apple.Safari", 1);
+        m.set("com.apple.Safari|github.com", 0);
+        assert_eq!(m.len(), 2);
+        assert_eq!(m.entry(1), Some(("com.apple.Safari|github.com", 0)));
+        m.remove(Some("com.apple.Safari|github.com"));
+        assert_eq!(m.get("com.apple.Safari|github.com"), None);
+        assert_eq!(m.get("com.apple.Safari"), Some(1));
+        m.remove(None);
+        assert!(m.is_empty());
     }
 }

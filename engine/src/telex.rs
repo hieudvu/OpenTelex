@@ -27,16 +27,13 @@ pub struct Options {
     pub spell_check: bool,
     /// oà, uý instead of òa, úy.
     pub modern_tone: bool,
-    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th (the legacy UI also says uu=ươ; it never did that)
+    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th at the start of a word (the legacy UI also
+    /// says uu=ươ; it never did that). Not after the vowels: "ann", "tennis", "accept" stay.
     pub quick_telex: bool,
     /// At the end of a word, put back the keys as typed if the result is not Vietnamese.
     pub restore_invalid: bool,
     /// Allow z, f, w, j as initial consonants.
     pub allow_zfwj: bool,
-    /// f -> ph, j -> gi, w -> qu at the start of a word (on word end).
-    pub quick_start: bool,
-    /// g -> ng, h -> nh, k -> ch at the end of a word (on word end).
-    pub quick_end: bool,
     /// Capitalise the first letter of a sentence.
     pub upper_first: bool,
     /// At a space, fix a word that is not Vietnamese into the likeliest syllable one
@@ -48,6 +45,9 @@ pub struct Options {
     /// Learn this person's habits: typos they keep repairing the same way get fixed, keys
     /// whose fixes they keep undoing are left alone. See `learn`.
     pub learn: bool,
+    /// Fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them
+    /// ("nàm việc" -> "làm việc"), never one real word into another on its own. See `correct`.
+    pub regional: bool,
 }
 
 impl Default for Options {
@@ -56,22 +56,21 @@ impl Default for Options {
             method: Method::SimpleTelex1,
             spell_check: true,
             modern_tone: true,
-            quick_telex: false,
+            quick_telex: true,
             restore_invalid: true,
-            allow_zfwj: false,
-            quick_start: false,
-            quick_end: false,
-            upper_first: false,
+            allow_zfwj: true,
+            upper_first: true,
             autocorrect: true,
             keep_english: true,
             learn: true,
+            regional: false,
         }
     }
 }
 
 impl Options {
     pub fn rules(&self) -> Rules {
-        Rules { allow_zfwj: self.allow_zfwj, quick_end: self.quick_end, any_initial: !self.spell_check }
+        Rules { allow_zfwj: self.allow_zfwj, any_initial: !self.spell_check }
     }
 }
 
@@ -138,25 +137,32 @@ impl Word {
 
     /// Apply one key (`c` lowercase).
     pub fn apply(&mut self, c: char, caps: bool, opts: &Options) {
-        self.apply_key(c, caps, opts);
+        self.apply_alive(c, caps, opts);
+    }
+
+    /// [`Word::apply`]; false if the word was already frozen or not Vietnamese, so the key was
+    /// typed as it is (and so will every key after it: nothing makes it a syllable again).
+    pub fn apply_alive(&mut self, c: char, caps: bool, opts: &Options) -> bool {
+        let alive = self.apply_key(c, caps, opts);
         if syllable::parse(&self.letters, opts.rules()).is_some() {
             self.tone_at = syllable::tone_position(&self.letters, opts.modern_tone, opts.rules());
         }
+        alive
     }
 
-    fn apply_key(&mut self, c: char, caps: bool, opts: &Options) {
+    fn apply_key(&mut self, c: char, caps: bool, opts: &Options) -> bool {
         if self.frozen {
             self.push(c, caps);
-            return;
+            return false;
         }
         // a word that is already not Vietnamese takes every key as typed ("windows",
         // and the last s of "discommendableness" must not take off the first one's tone)
         if opts.spell_check && !syllable::check(&self.letters, self.tone, opts.rules(), Check::Loose) {
             self.push(c, caps);
-            return;
+            return false;
         }
         if opts.quick_telex && self.quick_telex(c, caps) {
-            return;
+            return true;
         }
         let handled = match c {
             's' | 'f' | 'r' | 'x' | 'j' => self.tone_key(c, opts),
@@ -170,6 +176,7 @@ impl Word {
         if !handled {
             self.push(c, caps);
         }
+        true
     }
 
     fn undo_with(&mut self, c: char) {
@@ -361,14 +368,15 @@ impl Word {
         true
     }
 
-    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th
+    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th: the second key of the word
     fn quick_telex(&mut self, c: char, caps: bool) -> bool {
-        let Some(last) = self.letters.last().copied() else { return false };
-        if last.base != c || last.circ || last.horn || last.stroke {
+        // only the first letter doubled: after the vowels a doubled letter is English far more
+        // often than ch / ng ("ann", "tennis", "dinner", "accept", "cotton", "hippy")
+        if self.letters.len() != 1 {
             return false;
         }
-        // after the vowels only ch and ng can end a syllable: "cotton", "hippy" stay
-        if self.has_vowel() && !matches!(c, 'c' | 'n') {
+        let last = self.letters[0];
+        if last.base != c || last.circ || last.horn || last.stroke {
             return false;
         }
         let second = match c {

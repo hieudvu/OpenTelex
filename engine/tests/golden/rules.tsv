@@ -1,6 +1,6 @@
 # Behaviour cases: options<TAB>keys<TAB>expected text
 # keys: '<' backspace, '|' mouse click, '\n' not used; uppercase = shift.
-# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, quickstart, quickend, upper, zfwj,
+# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, upper, zfwj, regional,
 #   ac (autocorrect), en (keep English) ("-" = Simple Telex 1 without ac/en; "defaults" = the app's defaults, ac and en on)
 -	vieejt	việt
 -	vieetj	việt
@@ -78,10 +78,6 @@ restore	vieejt 	việt
 restore	Zooom 	Zooom 
 quicktelex	ccos	chó
 quicktelex	nnay	ngay
-quickstart	fanh 	phanh 
-quickstart	jang 	giang 
-quickend	hag 	hang 
-quickend	bak 	bach 
 upper	xin chaof. ban	xin chào. Ban
 zfwj	zoo	zô
 -	zoo	zoo
@@ -96,10 +92,6 @@ restore	Lenin 	Lenin
 restore	aw 	aw 
 nospell	eeke	êke
 nospell	saambanh	sâmbanh
-quickstart,quickend	taka 	taka 
-quickstart,quickend	tak 	tach 
-quickstart,quickend	rupiah 	rupiah 
-quickstart,quickend	preh 	preh 
 quicktelex	cotton 	cotton 
 quicktelex	hippy 	hippy 
 quicktelex	ttoans 	thoán 
@@ -114,6 +106,22 @@ defaults	dduwowcj 	được
 defaults	tooi ddi hocj 	tôi đi học 
 # not at . (file.txt, URLs), not after Backspace into the word, not English
 defaults	nguwowf.	nguờ.
+# a full stop waits: a space after it ends a sentence (fixed, Backspace twice undoes it),
+# anything else is file.txt, example.com (as without autocorrect: restored keys)
+defaults	giawx.	giẵ.
+defaults	giawx. 	giữa. 
+defaults	giawx... 	giữa... 
+defaults	nguwowf. 	người. 
+defaults,upper	Tooi owr giawx. rooif 	Tôi ở giữa. Rồi 
+defaults	giawx.com	giawx.com
+defaults	nguwowf.txt 	nguờ.txt 
+defaults	giawx., 	giawx., 
+defaults	giawx. <<	giẵ.
+defaults	giawx. << 	giẵ. 
+defaults	giawx. < 	giữa. 
+defaults	giawx.< 	giawx 
+defaults	test. 	test. 
+defaults	tesst. 	test. 
 defaults	api 	api 
 defaults	Oke 	Oke 
 # Backspace twice puts back what Telex made, and keeps it; typing on after one goes on with it
@@ -145,9 +153,13 @@ defaults	nguwowf << nguwowf << nguwowf 	ngườ ngườ ngườ
 defaults	test << test << test << test << test 	tét tét tét tét tét 
 # learning context: after two repairs "đi car" stays car, "cả nhà" is still cả
 defaults	ddi car <<<carr ddi car <<<carr ddi car car nhaf 	đi car đi car đi car cả nhà 
-# learning a word of one's own: a rare syllable from foreign-looking keys gives the keys back on Backspace twice
-defaults	di kaya << di kaya << di kaya 	di kaya di kaya di kaya 
-defaults	di kaya <<	di kaya
+# a syllable in no list (subtitles, dictionary) from keys that don't read clearly as Vietnamese keeps the keys;
+# Backspace twice gives what Telex made, and twice that keeps it
+defaults	di kaya 	di kaya 
+defaults	di kaya <<	di kây
+defaults	di kaya << di kaya << di kaya 	di kây di kây di kây 
+defaults	nginx 	nginx 
+defaults	Nginx 	Nginx 
 # a doubled tone key that makes a far commoner English word: car (not the name Carr); off stays off
 defaults	carr 	car 
 defaults	off 	off 
@@ -163,3 +175,276 @@ defaults	ddi xe bus 	đi xe bú
 defaults	ddax vij <<<bij ddax vij <<<bij ddax vij mufi vij vij 	đã bị đã bị đã bị mùi vị vị 
 # a Backspace-twice undo that the person then retypes teaches nothing ("ex" stays English)
 defaults	ex <<<sex ex <<<sex ex <<<sex ex 	sẽ sẽ sẽ ex 
+# the cursor put after a word already on screen ({…}): a tone or mark key changes that word
+defaults	{giua}x 	giũa 
+defaults	{giua}wx 	giữa 
+defaults	{tieng}es 	tiếng 
+defaults	{Viet}ej	Việt
+defaults	{cua}r	của
+defaults	{nam}n	namn
+defaults	{text}s	texts
+defaults	{Toi di }x	Toi di x
+# regional spelling (n/l, s/x, tr/ch, d/gi/r; tests/gen_regional.py): fixed by the word next to it
+defaults,regional	namf vieecj 	làm việc 
+defaults,regional	xinh vieen 	sinh viên 
+defaults,regional	chung thuwcj 	trung thực 
+defaults,regional	dif vaayj 	gì vậy 
+defaults,regional	daats nhieeuf 	rất nhiều 
+defaults,regional	mieenf lam, 	miền nam, 
+defaults,regional	mieenf lam bawcs 	miền nam bắc 
+defaults,regional	mieenf lam 	miền lam 
+defaults,regional	tooi nois truyeenj, 	tôi nói chuyện, 
+defaults,regional	Cuar lowps 	Của lớp 
+defaults,regional	ddi trowi nhes 	đi chơi nhé 
+defaults,regional	ddi trowi 	đi trơi 
+defaults,regional	ddepj xinh xawns 	đẹp xinh xắn 
+defaults,regional	con rais 	con rái 
+defaults,regional	ddepj xinh 	đẹp xinh 
+# alone: only a slip found in no text, with one common word for it
+defaults,regional	xex 	sẽ 
+defaults,regional	layf 	này 
+defaults,regional	chteen 	chteen 
+# real words without context are left alone
+defaults,regional	nam 	nam 
+defaults,regional	lam 	lam 
+defaults,regional	xinh 	xinh 
+defaults,regional	sinh 	sinh 
+defaults,regional	chung 	chung 
+defaults,regional	trung 	trung 
+defaults,regional	dif 	dì 
+defaults,regional	rif 	rì 
+defaults,regional	no 	no 
+defaults,regional	lo 	lo 
+defaults,regional	em xinh 	em xinh 
+defaults,regional	nacj 	nạc 
+defaults,regional	da dieets 	da diết 
+# capitals: the first word of a sentence keeps its capital; names are left alone
+defaults,regional	Namf vieecj 	Làm việc 
+defaults,regional	Xinh vieen 	Sinh viên 
+defaults,regional	. Xex 	. Sẽ 
+defaults,regional	anh Xinh vieen 	anh Xinh viên 
+defaults,regional	NAMF VIEECJ 	NAMF VIỆC 
+# English is untouched
+defaults,regional	no way 	no way 
+defaults,regional	sinh test 	sinh test 
+defaults,regional	the sang 	the sang 
+# Backspace twice puts back what was typed (both words), and twice that leaves the keys alone
+defaults,regional	namf <<	nàm
+defaults,regional	xinh vieen <<	xinh viên
+defaults,regional	xex <<	xẽ
+defaults,regional	xex << xex << xex 	xẽ xẽ xẽ 
+defaults,regional	xinh vieen <<, xinh vieen <<, xinh vieen 	xinh viên, xinh viên, xinh viên 
+defaults,regional	xinh vieen <<, xinh vieen 	xinh viên, sinh viên 
+# off: real words stay; a syllable no one writes is a slip of the nearest key (nàm: nằm without its w; xẽ: sẽ)
+defaults	namf vieecj 	nằm việc 
+defaults	xinh vieen 	xinh viên 
+defaults	xex 	sẽ 
+# autocorrect: a key typed twice or three times, or one stray key
+defaults	ttreen 	trên 
+defaults	treeen 	trên 
+defaults	nafyh 	này 
+defaults	ddduowcj 	được 
+defaults	khoong 	không 
+defaults	khooong 	không 
+defaults	vieetj 	việt 
+defaults	vieeetj 	việt 
+defaults	nhuwngx 	những 
+defaults	cuar 	của 
+defaults	cuaar 	của 
+defaults	nnguwowif 	người 
+defaults	khoonng 	không 
+defaults	khhoong 	không 
+defaults	moootj 	một 
+defaults	nhieeeuf 	nhiều 
+defaults	thhif 	thì 
+defaults	ddeeens 	đến 
+defaults	roooif 	rồi 
+defaults	toooi 	tôi 
+defaults	bieeets 	biết 
+defaults	nnhaf 	nhà 
+defaults	llamf 	làm 
+defaults	Treeen 	Trên 
+defaults	ttreen <<	ttreen
+defaults	khooong <<	khoong
+# a tone key typed twice takes the tone back on purpose: left as typed
+defaults	lamff 	lamff 
+defaults	hocjj 	hocjj 
+# f, j, z never start a Vietnamese word; short keys need a common fix
+defaults	fanh 	fanh 
+defaults	fos 	fos 
+defaults	jaf 	jaf 
+defaults	fanhs 	fanhs 
+defaults	tak 	tak 
+defaults	test this 	test this 
+# English words with doubled letters stay
+defaults	green 	green 
+defaults	tree 	tree 
+defaults	need 	need 
+defaults	has been 	has been 
+defaults	coffee 	coffee 
+defaults	good 	good 
+defaults	free 	free 
+defaults	book 	book 
+defaults	keep 	keep 
+# Quick Telex (on by default): only the first key doubled; English words with doubled letters stay
+quicktelex	ann 	ann 
+quicktelex	tennis 	tennis 
+quicktelex	accept 	accept 
+quicktelex	dinner 	dinner 
+defaults	kkoong 	không 
+defaults	ttoans 	toán 
+defaults	nnay 	ngay 
+defaults	ccos 	có 
+defaults	ppheps 	phép 
+defaults	ann 	ann 
+defaults	accept 	accept 
+defaults	success 	success 
+defaults	dinner 	dinner 
+defaults	connect 	connect 
+defaults	cannot 	cannot 
+defaults	annual 	annual 
+defaults	tennis 	tennis 
+defaults	penny 	penny 
+defaults	coffee 	coffee 
+defaults	happy 	happy 
+defaults	letter 	letter 
+defaults	summer 	summer 
+defaults	google 	google 
+defaults	apple 	apple 
+defaults	account 	account 
+defaults	address 	address 
+defaults	all 	all 
+defaults	will 	will 
+defaults	see 	see 
+defaults	too 	too 
+defaults	off 	off 
+# Backspace twice after a word Quick Telex changed gives the keys typed; twice that keeps them
+defaults	kkoong <<	kkoong
+defaults	kkoong <<, kkoong <<, kkoong 	kkoong, kkoong, kkoong 
+defaults	ttreen <<	ttreen
+# z, f, w, j allowed (on by default): English words with them stay; f/j gibberish is not "fixed"
+defaults	for 	for 
+defaults	fix 	fix 
+defaults	fax 	fax 
+defaults	fees 	fees 
+defaults	zoo 	zoo 
+defaults	jar 	jar 
+defaults	was 	was 
+defaults	wow 	wow 
+defaults	jazz 	jazz 
+defaults	fun 	fun 
+defaults	web 	web 
+# a capital after a full stop (on by default)
+defaults	tooi ddi. hocj 	tôi đi. Học 
+defaults	TTL 	TTL 
+defaults	pero 	pero 
+# autocorrect, slips of every kind (tests/eval measures them in bulk: cargo run --release --example eval)
+# a tone key or w typed before the letters it goes with
+defaults	nfha 	nhà 
+defaults	tshee 	thế 
+defaults	thfi 	thì 
+defaults	mfinh 	mình 
+defaults	crhi 	chỉ 
+defaults	Nfha 	Nhà 
+defaults	nfha, 	nhà, 
+defaults	nfha. 	nhà. 
+defaults	nfha <<	nfha
+# marks that make a syllable no one writes
+defaults	muooms 	muốn 
+defaults	ccuar 	của 
+defaults	nguwwowif 	người 
+defaults	dduwowwcj 	được 
+# two keys the wrong way round
+defaults	khoogn 	không 
+defaults	nhuwgn 	nhưng 
+defaults	trogn 	trong 
+defaults	lmaf 	làm 
+defaults	mihnf 	mình 
+defaults	ddnag 	đang 
+defaults	pahir 	phải 
+defaults	truocws 	trước 
+defaults	chuyeejn 	chuyện 
+# a stray key, also where it splits the word in two
+defaults	khongo 	không 
+defaults	ddungsd 	đúng 
+defaults	bapos 	báo 
+defaults	fddax 	đã 
+defaults	fcais 	cái 
+defaults	jhown 	hơn 
+# the key next to a vowel
+defaults	mnhf 	mình 
+defaults	khps 	khó 
+# the word before chooses between fixes about as likely ...
+defaults	cais nnafy 	cái này 
+defaults	cuar ttooi 	của tôi 
+defaults	ddowij anwm phuts 	đợi năm phút 
+# ... or the word after does; Backspace twice puts both back, and twice that leaves the keys alone
+defaults	tooid 	tooid 
+defaults	tooid nay 	tối nay 
+defaults	Tooid nay 	Tối nay 
+defaults	tooid nay, 	tối nay, 
+defaults	tooid ddi 	tooid đi 
+defaults	tooid test 	tooid test 
+defaults	tooid nay <<	tooid nay
+defaults	tooid nay << 	tooid nay 
+defaults	tooid nay << tooid nay << tooid nay 	tooid nay tooid nay tooid nay 
+# Quick Telex doubled the first key into a far rarer word: a key pressed twice; Backspace twice
+# gives the Quick Telex word, and twice that keeps it
+defaults	ccos 	có 
+defaults	ccar nhaf 	cả nhà 
+defaults	ccos <<	chó
+defaults	ccos << ccos << ccos 	chó chó chó 
+defaults	nnafy 	ngày 
+defaults	ttooi 	thôi 
+defaults	ccho 	cho 
+defaults	tthif 	thì 
+defaults	kkhi 	khi 
+# not slips: chat shorthand, words without a vowel, Vietnamese typed without marks
+defaults	hok 	hok 
+defaults	bik 	bik 
+defaults	bjo 	bjo 
+defaults	mng 	mng 
+defaults	ntn 	ntn 
+defaults	thks 	thks 
+defaults	kkk 	kkk 
+defaults	nhma 	nhma 
+defaults	css 	css 
+defaults	khong 	khong 
+defaults	duoc 	duoc 
+defaults	nguoi 	nguoi 
+defaults	hieu 	hieu 
+defaults	khach 	khach 
+defaults	nhaaa 	nhaaa 
+defaults	ddiii 	ddiii 
+# not slips: names, code, words of other languages
+defaults	const 	const 
+defaults	tmux 	tmux 
+defaults	toml 	toml 
+defaults	jira 	jira 
+defaults	nginx 	nginx 
+defaults	infra 	infra 
+defaults	sushi 	sushi 
+defaults	pikachu 	pikachu 
+defaults	Momo 	Momo 
+defaults	qua Momo cho 	qua Momo cho 
+defaults	anh Nfha 	anh Nfha 
+defaults	max_retries 	max_retries 
+defaults	print(max) 	print(max) 
+defaults	nfha.txt 	nfha.txt 
+defaults	fos 	fos 
+defaults	jaf 	jaf 
+# English or Vietnamese by the words around
+defaults	been 	bên 
+defaults	cao, been em 	cao, bên em 
+defaults	tuaanf sau been minhf 	tuần sau bên mình 
+defaults	deploy cais nafy leen staging nha 	deploy cái này lên staging nha 
+defaults	review PR giups minhf vowis 	review PR giúp mình với 
+# regional spelling: a word people write is never changed by itself or against a pair people say
+defaults,regional	nufi 	nùi 
+defaults,regional	awn cowm chuwa, 	ăn cơm chưa, 
+defaults,regional	car buooir chuwa ra 	cả buổi chưa ra 
+defaults,regional	namf 	làm 
+# a capital mid-sentence on an English word is a name (Rust, not Rút); lower case or at the start of a sentence stays Telex
+defaults	dungf Rust nhes 	dùng Rust nhé 
+defaults	hocj Swift vaf Rust 	học Swift và Rust 
+defaults	rust tieenf 	rút tiền 

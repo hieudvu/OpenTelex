@@ -1,0 +1,33 @@
+# Words that are no slip: chat shorthand, Vietnamese typed without marks, names, brands, words of
+# other languages, made-up identifiers. Typed alone with the app's defaults, each must come out as
+# Telex alone would leave it (autocorrect must not "fix" it into some Vietnamese word).
+# chat shorthand
+ko kh hok hem hong khum hok bik bit bjo ntn nma nhma mng mn cx vs thui hoy zui iu oki okie okela
+uhm uk ukm uh hmm hihi haha hehe kaka kkk huhu hic haizz mk ck vk ak nt sdt tks thks thanks ib sr
+plz pls ad hjhj chs dk bt bth nch ms lm rui roi dc ddc trc ng nc nx lun nhiu vn sg hn tphcm
+# stretched for feeling
+nhaaa ddiii owiii quasaaa nheee nhaa uiii
+# Vietnamese without marks
+khong duoc nguoi cung viet tieng nhung trong mot nhieu truoc lam viec minh ban anh chi em
+biet thoi roi vay nhe nha cam on xin chao tam biet hom nay ngay mai bao gio the nao tai sao
+# names without marks
+nguyen tran pham hoang huynh phan vuong dang bui duong hieu tuan phuong thuy huong quynh trang
+dung khanh linh minh thanh thao trung vinh xuan yen nhung oanh kieu giang cuong
+# brands and tech
+google facebook youtube tiktok zalo shopee lazada grab momo viettel vinaphone mobifone samsung
+iphone macbook xiaomi oppo huawei nokia toyota honda yamaha vinfast tesla netflix spotify
+github gitlab docker kubernetes nginx redis mysql postgres mongodb kafka grafana jenkins jira
+figma slack discord telegram whatsapp chatgpt openai gemini claude nodejs reactjs nextjs vuejs
+webpack eslint pytest numpy pandas pytorch golang kotlin laravel django flask xcode linux ubuntu
+debian macos iterm tmux neovim vscode devops sysadmin frontend backend fullstack localhost
+webhook payload dropdown checkbox navbar sidebar tooltip textarea async stdin stdout sudo chmod
+grep regex json yaml toml csv utf param args argv const enum struct impl usize bool boolean
+# other languages and loanwords
+sushi sashimi ramen kimono karaoke tsunami samurai ninja manga anime pikachu pokemon naruto
+kimchi bibimbap oppa hyundai daewoo taekwondo seoul tokyo osaka kyoto bangkok phuket hanoi saigon
+bonjour merci gracias hola adios amigo senor ciao pizza pasta spaghetti lasagna cappuccino latte
+espresso mocha matcha boba croissant baguette yoga karate judo kungfu feng shui
+paris london berlin madrid moscow dubai sydney jakarta manila kuala lumpur singapore
+# made-up identifiers and handles
+hieuvd tuanpm minhnt abcxyz qwerty asdf zxcv foo bar baz foobar tmp ctx cfg src dst req res
+btn img nav col num idx len ptr buf msg pkg lib bin env dev prod stg uat qa

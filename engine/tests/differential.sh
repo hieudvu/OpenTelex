@@ -35,7 +35,7 @@ flags() {
     nospell) echo "--type simple1 --spelling 0" ;;
     oldtone) echo "--type simple1 --modern 0" ;;
     restore) echo "--type simple1 --restore 1" ;;
-    quick)   echo "--type telex --quick-telex 1 --quick-start 1 --quick-end 1" ;;
+    quick)   echo "--type telex --quick-telex 1" ;;
     smart)   echo "--type simple1 --restore 1" ;;
     *) echo "unknown option set $1" >&2; exit 2 ;;
   esac

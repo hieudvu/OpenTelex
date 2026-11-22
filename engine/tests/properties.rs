@@ -33,12 +33,11 @@ fn all_options() -> Vec<Options> {
                 quick_telex: b(2),
                 restore_invalid: b(3),
                 allow_zfwj: b(4),
-                quick_start: b(5),
-                quick_end: b(6),
                 upper_first: b(7),
                 autocorrect: b(0) == b(3),
                 keep_english: b(1) == b(5),
                 learn: b(2) == b(6),
+                regional: b(4) == b(7),
             });
         }
     }

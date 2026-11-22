@@ -25,8 +25,6 @@ pub struct OTOptions {
     pub quick_telex: u8,
     pub restore_invalid: u8,
     pub allow_zfwj: u8,
-    pub quick_start: u8,
-    pub quick_end: u8,
     pub upper_first: u8,
     /// fix a word one slip away from Vietnamese at a space
     pub autocorrect: u8,
@@ -34,6 +32,8 @@ pub struct OTOptions {
     pub keep_english: u8,
     /// learn typos the person repairs, and fixes they undo
     pub learn: u8,
+    /// fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them
+    pub regional: u8,
 }
 
 #[repr(C)]
@@ -66,12 +66,11 @@ impl From<OTOptions> for Options {
             quick_telex: o.quick_telex != 0,
             restore_invalid: o.restore_invalid != 0,
             allow_zfwj: o.allow_zfwj != 0,
-            quick_start: o.quick_start != 0,
-            quick_end: o.quick_end != 0,
             upper_first: o.upper_first != 0,
             autocorrect: o.autocorrect != 0,
             keep_english: o.keep_english != 0,
             learn: o.learn != 0,
+            regional: o.regional != 0,
         }
     }
 }
@@ -79,6 +78,11 @@ impl From<OTOptions> for Options {
 /// Create an engine. Free it with `ot_engine_free`.
 #[no_mangle]
 pub extern "C" fn ot_engine_new() -> *mut Engine {
+    // the word lists load on another thread, so the first word typed does not wait for them
+    static WARM: std::sync::Once = std::sync::Once::new();
+    WARM.call_once(|| {
+        let _ = std::thread::Builder::new().name("opentelex-lists".into()).spawn(crate::correct::warm_up);
+    });
     Box::into_raw(Box::new(Engine::new(Options::default())))
 }
 
@@ -107,6 +111,17 @@ pub unsafe extern "C" fn ot_engine_set_options(engine: *mut Engine, opts: *const
 pub unsafe extern "C" fn ot_engine_reset(engine: *mut Engine) {
     if let Some(e) = engine.as_mut() {
         e.reset();
+    }
+}
+
+/// The cursor was put right after `before` (UTF-8 text already on screen): the next keys
+/// carry on the word that ends it, so a tone key adds the tone to that word.
+/// # Safety
+/// `engine` from `ot_engine_new`; `before` a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_resume(engine: *mut Engine, before: *const c_char) {
+    if let (Some(e), Some(b)) = (engine.as_mut(), cstr(before)) {
+        e.resume(b);
     }
 }
 
@@ -215,6 +230,46 @@ pub unsafe extern "C" fn ot_app_memory_set(mem: *mut AppMemory, app: *const c_ch
     if let (Some(m), Some(a)) = (mem.as_mut(), cstr(app)) {
         m.set(a, value);
     }
+}
+
+/// Forget one entry (`app`), or everything (NULL).
+/// # Safety
+/// `mem` from `ot_app_memory_new`; `app` NULL or a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_remove(mem: *mut AppMemory, app: *const c_char) {
+    if let Some(m) = mem.as_mut() {
+        if app.is_null() {
+            m.remove(None);
+        } else if let Some(a) = cstr(app) {
+            m.remove(Some(a));
+        }
+    }
+}
+
+/// How many entries are saved.
+/// # Safety
+/// `mem` from `ot_app_memory_new`.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_count(mem: *const AppMemory) -> usize {
+    mem.as_ref().map_or(0, |m| m.len())
+}
+
+/// The `index`-th entry (key order): writes its key, NUL-terminated, into `out` (capacity `cap`,
+/// cut short if it does not fit) and returns its value, or -1 past the end.
+/// # Safety
+/// `mem` from `ot_app_memory_new`; `out` NULL or `cap` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ot_app_memory_entry(mem: *const AppMemory, index: usize, out: *mut c_char, cap: usize) -> i32 {
+    let Some((key, value)) = mem.as_ref().and_then(|m| m.entry(index)) else { return -1 };
+    if !out.is_null() && cap > 0 {
+        let mut n = key.len().min(cap - 1);
+        while !key.is_char_boundary(n) {
+            n -= 1;
+        }
+        std::ptr::copy_nonoverlapping(key.as_ptr(), out as *mut u8, n);
+        *out.add(n) = 0;
+    }
+    i32::from(value)
 }
 
 /// Write the blob to save into `out` (capacity `cap`); returns its full size.

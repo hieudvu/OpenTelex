@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, ..Options::default() };
+    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, quick_telex: false, allow_zfwj: false, upper_first: false, ..Options::default() };
     for kv in args.chunks(2) {
         let (k, v) = (kv[0].as_str(), kv.get(1).map(|s| s.as_str()).unwrap_or(""));
         let b = v == "1";
@@ -17,12 +17,13 @@ fn main() {
             "--quick-telex" => o.quick_telex = b,
             "--restore" => o.restore_invalid = b,
             "--zfwj" => o.allow_zfwj = b,
-            "--quick-start" => o.quick_start = b,
-            "--quick-end" => o.quick_end = b,
+            // (the legacy oracle's quick start / end consonants are gone from the engine)
+            "--quick-start" | "--quick-end" => {}
             "--upper-first" => o.upper_first = b,
             "--autocorrect" => o.autocorrect = b,
             "--keep-english" => o.keep_english = b,
             "--learn" => o.learn = b,
+            "--regional" => o.regional = b,
             _ => panic!("unknown flag {k}"),
         }
     }

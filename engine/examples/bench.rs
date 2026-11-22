@@ -17,6 +17,8 @@ fn main() {
                 "autocorrect" => o.autocorrect = true,
                 "noenglish" => o.keep_english = false,
                 "nolearn" => o.learn = false,
+                "regional" => o.regional = true,
+                "noupper" => o.upper_first = false,
                 p if p.starts_with('p') && p.contains('=') => {
                     let (i, v) = p[1..].split_once('=').unwrap();
                     opentelex_engine::correct::set_param(i.parse().unwrap(), v.parse().unwrap());

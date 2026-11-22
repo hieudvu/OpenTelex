@@ -101,6 +101,44 @@ pub struct Engine {
     undone: Option<Undone>,
     /// The word before the current one (lowercase, "" if none or not just a space between).
     before: String,
+    /// A fix waiting on what follows a full stop (see `Pending`).
+    pending: Option<Pending>,
+    /// The word before, a slip of two or more words about as likely: the next word may tell.
+    unsure: Option<Unsure>,
+}
+
+/// A word left as typed because autocorrect could not choose between fixes ("tooid": tôi, tối).
+/// The word after it chooses, if it goes with one of them ("nay": tối nay); Backspace twice
+/// then puts both back as they were.
+#[derive(Clone, Debug)]
+struct Unsure {
+    start: usize,
+    /// as left on screen
+    shown: Vec<char>,
+    /// lowercase keys
+    keys: String,
+    fixes: Vec<(Vec<char>, f32)>,
+    first_caps: bool,
+}
+
+/// A word autocorrect would fix, ended by a full stop: file.txt, example.com, v1.2 or the end
+/// of a sentence? It stays as Telex made it until the next key says: a space, Enter or Tab
+/// fixes it (Backspace twice undoes that, as any fix); anything else leaves it as it would have
+/// been without autocorrect.
+#[derive(Clone, Debug)]
+struct Pending {
+    start: usize,
+    /// as Telex made it, on screen
+    shown: Vec<char>,
+    fix: Vec<char>,
+    /// what it becomes if the full stop was not the end of a sentence (the keys put back), if
+    /// not `shown`
+    fallback: Option<Vec<char>>,
+    /// what Backspace twice puts back
+    plain: Vec<char>,
+    word: Word,
+    keys: Vec<(char, bool)>,
+    before: String,
 }
 
 #[derive(Clone, Debug)]
@@ -111,6 +149,8 @@ struct Undone {
     plain: String,
     fixed: String,
     before: String,
+    /// a regional spelling fix: the keys of the word it changed
+    regional: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -127,6 +167,8 @@ struct Finished {
     /// the keys made a real word as they were (Telex made a listed word, or they are English)
     made_a_word: bool,
     before: String,
+    /// left exactly as put back by Backspace twice
+    pinned: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -140,6 +182,9 @@ struct Undo {
     space_gone: bool,
     /// the word before it (for what is learned when the fix is undone)
     before: String,
+    /// a fix of the word before by this one (regional spelling, or a slip the next word
+    /// settled): the keys of the word it changed (`plain` may be two words)
+    regional: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -180,6 +225,8 @@ impl Engine {
             last: None,
             undone: None,
             before: String::new(),
+            pending: None,
+            unsure: None,
         }
     }
 
@@ -197,7 +244,31 @@ impl Engine {
         self.last = None;
         self.undone = None;
         self.before.clear();
+        self.pending = None;
+        self.unsure = None;
         self.new_word();
+    }
+
+    /// The cursor was put right after `before`, text already on screen (read by the app, e.g.
+    /// through Accessibility, after a click or an arrow key): carry on with the word that ends
+    /// it, so a tone or mark key changes that word ("giua" then x: "giũa") instead of
+    /// starting a new one.
+    pub fn resume(&mut self, before: &str) {
+        self.reset();
+        self.upper = Upper::Off;
+        let chars: Vec<char> = before.chars().collect();
+        self.line = chars[chars.len().saturating_sub(64)..].to_vec();
+        let start = self.line.iter().rposition(|&ch| !is_word_char(ch)).map(|i| i + 1).unwrap_or(0);
+        let text: Vec<char> = self.line[start..].to_vec();
+        if text.is_empty() {
+            return;
+        }
+        let (word, keys) = word_from_text(&text, &self.word_opts());
+        self.word = word;
+        self.keys = keys;
+        self.word_len = text.len();
+        // not typed here: nothing to learn from it, nothing to autocorrect
+        self.edited = true;
     }
 
     /// Turn spell checking off for the rest of the current word (Control tapped).
@@ -233,6 +304,68 @@ impl Engine {
             self.reset();
             return Output::pass();
         }
+        if let Some(p) = self.pending.take() {
+            return self.after_full_stop(p, key, mods);
+        }
+        self.key_now(key, mods)
+    }
+
+    /// The key after a word that autocorrect would fix and a full stop (or more: "...").
+    fn after_full_stop(&mut self, p: Pending, key: Key, mods: Modifiers) -> Output {
+        let end = p.start + p.shown.len();
+        let ok = self.word_len == 0
+            && self.line.len() > end
+            && self.line[p.start..end] == p.shown[..]
+            && self.line[end..].iter().all(|&c| c == '.');
+        if !ok {
+            return self.key_now(key, mods);
+        }
+        let dots: Vec<char> = self.line[end..].to_vec();
+        match key {
+            Key::Char(c) if shifted(c, mods.shift) == '.' => {
+                self.pending = Some(p);
+                self.key_now(key, mods)
+            }
+            // the end of a sentence: fix it now ("giẵ. " is giữa. )
+            Key::Char(' ') | Key::Enter | Key::Tab => {
+                let mut fixed = p.fix.clone();
+                fixed.extend_from_slice(&dots);
+                let first = self.replace_tail(p.start, fixed.clone());
+                if let Some(l) = self.last.as_mut().filter(|l| l.start == p.start) {
+                    l.shown = p.fix.iter().flat_map(|c| c.to_lowercase()).collect();
+                }
+                let second = self.key_now(key, mods);
+                if key == Key::Char(' ') {
+                    let mut plain = p.plain;
+                    plain.extend_from_slice(&dots);
+                    self.undo = Some(Undo {
+                        start: p.start,
+                        fixed,
+                        plain,
+                        word: p.word,
+                        keys: p.keys,
+                        space_gone: false,
+                        before: p.before,
+                        regional: None,
+                    });
+                }
+                chain(first, second)
+            }
+            // file.txt, giawx.com: as it would have been at once without autocorrect
+            Key::Char(_) => match p.fallback {
+                Some(mut f) => {
+                    f.extend_from_slice(&dots);
+                    let first = self.replace_tail(p.start, f);
+                    let second = self.key_now(key, mods);
+                    chain(first, second)
+                }
+                None => self.key_now(key, mods),
+            },
+            _ => self.key_now(key, mods),
+        }
+    }
+
+    fn key_now(&mut self, key: Key, mods: Modifiers) -> Output {
         match key {
             Key::Char(c) => {
                 let c = c.to_ascii_lowercase();
@@ -301,15 +434,42 @@ impl Engine {
         let opts = self.word_opts();
         let mut out = Output::pass();
         let revisable = self.revisable.take();
+        let unsure_before = self.unsure.take();
         self.undo = None;
         let mut finished_text: Option<String> = None;
         if self.word_len > 0 {
-            let start = self.line.len() - self.word_len;
+            let mut start = self.line.len() - self.word_len;
             let old = self.word.render(&opts);
             let mut text = old.clone();
             let mut smart = false;
+            let mut deferred: Option<Pending> = None;
+            let mut unsure = None;
             if !self.temp_off_engine && !self.pinned {
-                if let Some((new, s)) = self.finish_word(&opts, printable) {
+                let mut fix = None;
+                let finished = self.finish_word(&opts, printable, &mut fix, &mut unsure);
+                if let Some(fix) = fix {
+                    // a full stop: the fix waits for the next key; the word is left as it would
+                    // be without autocorrect, but keys put back only once it is no sentence end
+                    let mut shown = old.clone();
+                    let mut fallback = None;
+                    match finished {
+                        Some((w, _)) if w == self.typed_keys() => fallback = Some(w),
+                        Some((w, _)) => shown = w,
+                        None => {}
+                    }
+                    text = shown.clone();
+                    let plain = self.before_fix(&opts, &shown);
+                    deferred = Some(Pending {
+                        start,
+                        shown,
+                        fix,
+                        fallback,
+                        plain,
+                        word: self.word.clone(),
+                        keys: self.keys.clone(),
+                        before: self.before.clone(),
+                    });
+                } else if let Some((new, s)) = finished {
                     text = new;
                     smart = s;
                 }
@@ -332,15 +492,76 @@ impl Engine {
                     smart = false; // two words changed: no Backspace undo
                 }
             }
-            if smart && printable.is_some() && text != old {
+            // the word before was a slip of two words or more: this one chooses ("tooid nay")
+            let mut regional = None;
+            if let Some(u) = unsure_before {
+                let end = u.start + u.shown.len();
+                if from == start && lang == Context::Vietnamese && end + 1 == start && self.line[u.start..end] == u.shown[..] && self.line[end] == ' ' {
+                    let next: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
+                    if let Some(w) = crate::correct::resolve(&u.fixes, &next) {
+                        let plain: Vec<char> = self.line[u.start..start].iter().chain(old.iter()).copied().collect();
+                        let mut t = with_capital(w, u.first_caps);
+                        t.push(' ');
+                        start = u.start + t.len();
+                        t.extend_from_slice(&text);
+                        from = u.start;
+                        tail = t;
+                        self.context[0] = Context::Vietnamese;
+                        regional = Some((u.keys, plain));
+                    }
+                }
+            }
+            // regional spelling: "nàm việc" -> làm việc, by the word next to it
+            if from == start && text == old {
+                if let Some((f, t, keys)) = self.regional_fix(&opts, printable, start, &text) {
+                    let plain = self.line[f..start].iter().chain(old.iter()).copied().collect::<Vec<char>>();
+                    if f == start {
+                        text = t.clone();
+                    } else {
+                        // the word before changed ("gì" for "dì" may be longer): this one moves
+                        start = f + t.len() - text.len();
+                    }
+                    from = f;
+                    tail = t;
+                    regional = Some((keys, plain));
+                }
+            }
+            if let Some((keys, plain)) = regional {
                 self.undo = Some(Undo {
-                    start,
-                    fixed: text.clone(),
-                    plain: old.clone(),
+                    start: from,
+                    fixed: tail.clone(),
+                    plain,
                     word: self.word.clone(),
                     keys: self.keys.clone(),
                     space_gone: false,
                     before: self.before.clone(),
+                    regional: Some(keys),
+                });
+            } else if smart && printable.is_some() && text != old {
+                self.undo = Some(Undo {
+                    start,
+                    fixed: text.clone(),
+                    plain: self.before_fix(&opts, &old),
+                    word: self.word.clone(),
+                    keys: self.keys.clone(),
+                    space_gone: false,
+                    before: self.before.clone(),
+                    regional: None,
+                });
+            } else if deferred.is_some() {
+                // (Backspace twice undoes the fix once it is made)
+            } else if let Some(typed) = self.quick_telex_keys(&opts, printable, &text) {
+                // "kkoong" came out không by Quick Telex: Backspace twice gives the keys back
+                // (and twice that, they stay as typed)
+                self.undo = Some(Undo {
+                    start,
+                    fixed: text.clone(),
+                    plain: typed,
+                    word: self.word.clone(),
+                    keys: self.keys.clone(),
+                    space_gone: false,
+                    before: self.before.clone(),
+                    regional: None,
                 });
             } else if let Some(typed) = self.rare_telex_word(&opts, printable, &text) {
                 // "kaya" came out kây, a syllable hardly anyone writes: Backspace twice gives
@@ -353,6 +574,7 @@ impl Engine {
                     keys: self.keys.clone(),
                     space_gone: false,
                     before: self.before.clone(),
+                    regional: None,
                 });
             }
             if self.line[from..] != tail[..] {
@@ -361,10 +583,18 @@ impl Engine {
             }
             if printable == Some(' ') && !self.temp_off_engine {
                 self.revisable = self.revisable_word(&opts, start, &text);
+                if let (Some(fixes), true) = (unsure, from == start) {
+                    self.unsure = Some(Unsure { start, shown: text.clone(), keys: self.keys.iter().map(|&(c, _)| c).collect(), fixes, first_caps: self.keys[0].1 });
+                }
             }
             self.learn_from_word(&opts, printable, start, &old, &text, smart);
             self.context = [lang, self.context[0]];
             finished_text = Some(text.iter().flat_map(|c| c.to_lowercase()).collect());
+            self.pending = deferred;
+        } else if let Some(u) = self.undone.take() {
+            // a fix undone back to "giẵ." and left so
+            let end = self.line.len();
+            self.settle_undone(&opts, u, end);
         }
         if !matches!(printable, Some(' ' | ',' | ';' | ':' | '(' | ')' | '"' | '\'' | '-' | '.' | '?' | '!')) {
             // a new line or place: the words before say nothing
@@ -413,10 +643,7 @@ impl Engine {
     fn learn_from_word(&mut self, opts: &Options, printable: Option<char>, start: usize, old: &[char], text: &[char], smart: bool) {
         let last = self.last.take();
         if let Some(u) = self.undone.take() {
-            let shown: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
-            if opts.learn && u.start == start && shown == u.plain {
-                self.learn_from_undo(opts, &u);
-            }
+            self.settle_undone(opts, u, start);
         }
         if !opts.learn || !matches!(printable, Some(' ' | ',' | '?' | '!' | '.')) || self.temp_off_engine {
             return;
@@ -461,13 +688,28 @@ impl Engine {
         }
         let two_language = self.two_language(&keys, &old_l, opts);
         let made_a_word = listed(&old_l) || crate::correct::is_english(&keys);
-        self.last = Some(Finished { start, keys, shown, telex: old_l, two_language, made_a_word, before: self.before.clone() });
+        self.last = Some(Finished { start, keys, shown, telex: old_l, two_language, made_a_word, before: self.before.clone(), pinned: self.pinned });
+    }
+
+    /// A word is finished at `start` after a fix was undone: learned from if what was put back
+    /// is still there (a full stop after it allowed).
+    fn settle_undone(&mut self, opts: &Options, u: Undone, start: usize) {
+        // (from where the fix started: a regional fix may have changed the word before)
+        let shown: String = self.line.get(u.start..).unwrap_or_default().iter().flat_map(|c| c.to_lowercase()).collect();
+        if opts.learn && u.start <= start && shown.trim_end_matches('.') == u.plain {
+            self.learn_from_undo(opts, &u);
+        }
     }
 
     /// A fix was undone and the word left as it was put back.
     fn learn_from_undo(&mut self, opts: &Options, u: &Undone) {
         let keys = &u.keys;
-        if u.plain == *keys {
+        if let Some(k) = &u.regional {
+            // a fix of the word before undone: those keys are the word meant (as Telex makes
+            // them; as typed when that is what was put back: "tooid nay")
+            let as_typed = u.plain.split(' ').next() == Some(k.as_str());
+            self.learned.add(k, if as_typed { Habit::Keys } else { Habit::Plain }, learn::UNDO);
+        } else if u.plain == *keys {
             // the keys themselves: a word of their own ("kaya", not kây)
             self.learned.add(keys, Habit::Keys, learn::UNDO);
         } else if self.two_language(keys, &u.plain, opts) {
@@ -479,6 +721,42 @@ impl Engine {
         } else {
             self.learned.add(keys, Habit::Plain, learn::UNDO);
         }
+    }
+
+    /// The keys as typed, if Quick Telex changed them ("kkoong" is không) and they are on screen
+    /// as it made them.
+    fn quick_telex_keys(&self, opts: &Options, printable: Option<char>, text: &[char]) -> Option<Vec<char>> {
+        if self.temp_off_engine || self.pinned || printable.is_none() || !self.quick_expanded(opts) || self.word.render(opts) != text {
+            return None;
+        }
+        Some(self.typed_keys())
+    }
+
+    /// Quick Telex doubled the first key into two letters ("kk" is kh).
+    fn quick_expanded(&self, opts: &Options) -> bool {
+        opts.quick_telex
+            && !self.temp_off_engine
+            && self.keys.len() >= 2
+            && self.keys[0].0 == self.keys[1].0
+            && "cgknqpt".contains(self.keys[0].0)
+            && self.word.letters.get(1).is_some_and(|l| l.base != self.keys[0].0)
+    }
+
+    /// What Backspace twice puts back for a fixed word that Telex had made `shown`: that, but
+    /// the keys when Quick Telex made of them something that is no word ("ttreen": thrên), as
+    /// that is no more what was typed. A word it made stays ("ccos" fixed to có: back to chó).
+    fn before_fix(&self, opts: &Options, shown: &[char]) -> Vec<char> {
+        let lower: Vec<char> = shown.iter().flat_map(|c| c.to_lowercase()).collect();
+        if self.quick_expanded(opts) && !crate::correct::known_syllable(&lower) {
+            self.typed_keys()
+        } else {
+            shown.to_vec()
+        }
+    }
+
+    /// The keys as typed, with their capitals.
+    fn typed_keys(&self) -> Vec<char> {
+        self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect()
     }
 
     /// The keys as typed, if Telex made of them (`text`) a syllable rarer than one in a million
@@ -587,15 +865,13 @@ impl Engine {
 
     /// What the word should become at a word break, if anything, and whether that was a
     /// guess (autocorrect, keep English) that Backspace may undo.
-    fn finish_word(&self, opts: &Options, printable: Option<char>) -> Option<(Vec<char>, bool)> {
+    /// At a full stop, a fix autocorrect would make at a space goes in `deferred` instead, and
+    /// the rest is what the word becomes if it is not made.
+    /// A slip of two or more words about as likely goes in `unsure` (the next word may choose).
+    fn finish_word(&self, opts: &Options, printable: Option<char>, deferred: &mut Option<Vec<char>>, unsure: &mut Option<Vec<(Vec<char>, f32)>>) -> Option<(Vec<char>, bool)> {
         let rules = opts.rules();
         if let Some(w) = crate::loanwords::lookup(&self.keys) {
             return Some((w, false));
-        }
-        if !self.word.frozen && (opts.quick_start || opts.quick_end) {
-            if let Some(w) = quick_consonants(&self.word, opts) {
-                return Some((w.render(opts), false));
-            }
         }
         // what this person taught: these keys left alone, or fixed their way
         match self.learned_word(opts, printable) {
@@ -608,16 +884,37 @@ impl Engine {
         if let Some(keys) = self.english_keys(opts, &shown.render(opts), printable) {
             return Some((keys, true));
         }
+        // "ccos" came out chó by Quick Telex: có with the first key pressed twice, when that
+        // is far the commoner word
+        if let Some(w) = self.doubled_first_key(opts, printable, &shown.render(opts)) {
+            return Some((w, true));
+        }
         let valid = syllable::check(&self.word.letters, self.word.tone, rules, syllable::Check::Final);
         // not Vietnamese, or marked like no real word ("nguòi", "nguờ"): maybe a slip
-        let slip = !valid || (shown.has_marks() && !syllable::check(&shown.letters, shown.tone, rules, syllable::Check::Exact));
+        // a doubled first key (Quick Telex: "nnhaf" is nghà, "ggif" giì) or a tripled one
+        // ("khooong" is khoong, as xoong) that made a syllable no one writes
+        let unknown = !crate::correct::known_syllable(&shown.render(opts).iter().flat_map(|c| c.to_lowercase()).collect::<Vec<_>>());
+        // or marks that made a syllable no one writes ("muốm", "sầng")
+        let slip = !valid
+            || (shown.has_marks() && !syllable::check(&shown.letters, shown.tone, rules, syllable::Check::Exact))
+            || (unknown && (shown.has_marks() || self.quick_expanded(opts) || self.word.frozen));
         if slip {
-            if let Some(w) = self.autocorrect(opts, printable) {
-                return Some((w, true));
+            match self.autocorrect(opts, printable) {
+                crate::correct::Fix::Sure(w) => return Some((w, true)),
+                crate::correct::Fix::Unsure(fixes) => *unsure = Some(fixes),
+                crate::correct::Fix::None => {}
+            }
+            if printable == Some('.') {
+                *deferred = self.autocorrect(opts, Some(' ')).sure();
             }
         }
         if let Some(w) = open {
             return Some((w.render(opts), false));
+        }
+        // marks that make a syllable no one writes, from keys that don't read clearly as
+        // Vietnamese: the keys were meant ("nginx" is no ngĩn; "fos" no fó)
+        if let Some(keys) = self.unknown_syllable_keys(opts, valid) {
+            return Some((keys, true));
         }
         // marks, or keys used up (a doubled tone key: "issue" -> "isue"), and not Vietnamese;
         // but a doubled tone key that gives an English word was meant ("tesst" -> "test")
@@ -625,12 +922,29 @@ impl Engine {
             let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
             !crate::correct::is_english(&shown)
         };
-        if opts.restore_invalid && opts.spell_check && (self.word.has_marks() || used_up) {
+        // (Quick Telex counts as a mark: "TTL" is no "THL")
+        if opts.restore_invalid && opts.spell_check && (self.word.has_marks() || used_up || self.quick_expanded(opts)) {
             if !valid {
                 return Some((self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect(), false));
             }
         }
         None
+    }
+
+    /// The keys as typed, if Telex marked them into a syllable that is in no list.
+    fn unknown_syllable_keys(&self, opts: &Options, valid: bool) -> Option<Vec<char>> {
+        if !opts.restore_invalid || !opts.spell_check || !valid || self.word.frozen || !self.word.has_marks() || self.temp_off_spelling || self.edited {
+            return None;
+        }
+        if self.keys.iter().any(|&(c, _)| !c.is_ascii_lowercase()) {
+            return None;
+        }
+        let shown: Vec<char> = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+        let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
+        if crate::correct::seen_syllable(&shown) || crate::correct::vietnamese_keys_score(&raw) >= 6.0 {
+            return None;
+        }
+        Some(self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect())
     }
 
     /// The keys as typed, if they are an English word that should stay ("test", not "tét").
@@ -658,6 +972,19 @@ impl Engine {
         };
         if telex_far_commoner && self.word.letters.len() < self.keys.len() {
             return None;
+        }
+        // max_retries, print(x), args[0], key=value: an English word stuck to what follows it is code
+        if matches!(printable, Some('_' | '(' | '[' | '{' | '=' | '/' | '\\' | '@')) && crate::correct::is_english(&raw) {
+            return Some(typed);
+        }
+        // Rust, Swift, Go mid-sentence: a capital that does not start a sentence on an English
+        // word is a name (of a language, a product…), not "Rút"
+        if self.keys[0].1 && self.keys[1..].iter().all(|&(_, caps)| !caps) && crate::correct::is_english(&raw) {
+            let start = self.line.len().saturating_sub(self.word_len);
+            let sentence_start = matches!(self.line[..start].iter().rev().find(|c| **c != ' '), None | Some('.' | '?' | '!' | '\n'));
+            if !sentence_start {
+                return Some(typed);
+            }
         }
         // doesn't, didn't, it's, there's: an apostrophe after an English word
         if printable == Some('\'') && (crate::correct::is_english(&raw) || crate::correct::is_english(&format!("{raw}t"))) {
@@ -687,19 +1014,124 @@ impl Engine {
         }
         // "kia", "to", "me" are words in both: they say nothing
         let chars: Vec<char> = lower.chars().collect();
-        match (crate::correct::is_english(&lower), crate::correct::listed(&chars, &self.opts)) {
-            (true, false) => Context::English,
-            (false, true) => Context::Vietnamese,
+        match (crate::correct::english_score(&lower), crate::correct::vietnamese_score(&chars, &self.opts).filter(|_| crate::correct::listed(&chars, &self.opts))) {
+            (Some(_), None) => Context::English,
+            (None, Some(_)) => Context::Vietnamese,
+            // a word of both ("em", "con", "cho"): of the one where it is far commoner
+            (Some(en), Some(vi)) if vi - en >= 1.4 => Context::Vietnamese,
             _ => Context::None,
         }
     }
 
-    /// Autocorrect at the end of a word that is not Vietnamese (see `correct`).
-    fn autocorrect(&self, opts: &Options, printable: Option<char>) -> Option<Vec<char>> {
-        if !opts.autocorrect || !opts.spell_check || self.word.frozen || self.temp_off_spelling || self.edited {
+    /// A regional spelling fix at the end of the current word (shown as `text`, from `start`):
+    /// where the change starts, the text from there, and the keys of the word changed.
+    fn regional_fix(&self, opts: &Options, printable: Option<char>, start: usize, text: &[char]) -> Option<(usize, Vec<char>, String)> {
+        if !opts.regional || !opts.spell_check || self.word.frozen || self.temp_off_spelling || self.temp_off_engine || self.pinned || self.edited {
             return None;
         }
-        // only a space or , ? ! ends the word: not . / - _ : @ (file.txt, URLs, names in code)
+        if !matches!(printable, Some(' ' | ',' | '?' | '!')) {
+            return None;
+        }
+        let keys = self.plain_keys()?;
+        let lower: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
+        // keys that make no Vietnamese word as typed, English or foreign keys, and keys this
+        // person put back before: not ours
+        let lower_chars: Vec<char> = lower.chars().collect();
+        let left_alone = |k: &str| opts.learn && matches!(self.learned.get(k), Some(Habit::Plain | Habit::Keys));
+        // keys that are also an English word ("chung", "lam") only next to a word with marks
+        let vietnamese = |k: &str, w: &[char], other: &str| {
+            crate::correct::vietnamese_score(w, opts).is_some()
+                && !crate::correct::looks_foreign(k)
+                && (!crate::correct::is_english(k) || !other.is_ascii())
+        };
+        if crate::correct::vietnamese_score(&lower_chars, opts).is_none() || crate::correct::looks_foreign(&keys) || left_alone(&keys) {
+            return None;
+        }
+        // a capital only for the first word of a sentence, and kept
+        let sentence_start = |at: usize| matches!(self.line[..at].iter().rev().find(|c| **c != ' '), None | Some('.' | '?' | '!'));
+        let recase = |shown: &[char], w: &str| -> Option<Vec<char>> {
+            let mut out: Vec<char> = w.chars().collect();
+            if shown[1..].iter().any(|c| c.is_uppercase()) {
+                return None;
+            }
+            if shown[0].is_uppercase() {
+                out.splice(0..1, out[0].to_uppercase().collect::<Vec<_>>());
+            }
+            Some(out)
+        };
+        let starts_ok = |at: usize| matches!(at.checked_sub(1).map(|i| self.line[i]), None | Some(' ' | '\t' | '(' | '"' | '\''));
+        if !starts_ok(start) || (text[0].is_uppercase() && !sentence_start(start)) {
+            return None;
+        }
+        // the word before, if it was typed just before with a space between, and left as Telex made it
+        let before = self.last.as_ref().filter(|l| {
+            let n = l.shown.chars().count();
+            l.start + n + 1 == start
+                && self.line[l.start + n] == ' '
+                && l.shown == l.telex
+                && !l.pinned
+                && !l.two_language
+                && starts_ok(l.start)
+        });
+        if let Some(l) = before {
+            let n = l.shown.chars().count();
+            let prev: Vec<char> = self.line[l.start..l.start + n].to_vec();
+            let prev_chars: Vec<char> = l.shown.chars().collect();
+            // the word before, by this one ("nàm việc"), or by the one before it when this one
+            // doesn't go with it either ("miền lam bắc"; not "đẹp xinh xắn")
+            // (and, after a word, only to a word that also goes with that one: "của sếp vào" stays)
+            let by_next = crate::correct::regional_pair(&l.shown, &lower, false)
+                .filter(|r| l.before.is_empty() || crate::correct::regional_known(&l.before, &r.1))
+                .map(|r| (r.1, lower.clone()));
+            let by_before = || {
+                let ok = !l.before.is_empty() && !crate::correct::regional_known(&l.shown, &lower);
+                ok.then(|| crate::correct::regional_pair(&l.before, &l.shown, true).map(|r| (r.1, l.before.clone()))).flatten()
+            };
+            if let Some((w, other)) = by_next.or_else(by_before) {
+                if vietnamese(&l.keys, &prev_chars, &other) && !left_alone(&l.keys) && (prev[0].is_lowercase() || sentence_start(l.start)) {
+                    let mut t = recase(&prev, &w)?;
+                    t.push(' ');
+                    t.extend_from_slice(text);
+                    return Some((l.start, t, l.keys.clone()));
+                }
+                return None;
+            }
+            // this word by the one before: only where the phrase ends ("miền lam,"), as the
+            // next word may still say otherwise ("đẹp xinh" may go on "xinh xắn"; "sinh" "sinh thái")
+            if matches!(printable, Some(',' | '?' | '!')) {
+                if let Some((_, w)) = crate::correct::regional_pair(&l.shown, &lower, true) {
+                    if !vietnamese(&keys, &lower_chars, &l.shown) {
+                        return None;
+                    }
+                    return Some((start, recase(text, &w)?, keys));
+                }
+            }
+        }
+        if !vietnamese(&keys, &lower_chars, "") {
+            return None;
+        }
+        let w = crate::correct::regional_single(&lower)?;
+        Some((start, recase(text, w)?, keys))
+    }
+
+    /// A tone key typed twice in a row took the tone back ("lamff" is lamf, "hoaff" hoaf): on
+    /// purpose. Any other key that took its mark back and froze the word ("treeen", "khooong",
+    /// "ddduowcj", "cowwm") is a slip far more often than "aa" meant.
+    fn tone_taken_back(&self) -> bool {
+        self.word.frozen && self.keys.windows(2).any(|w| w[0].0 == w[1].0 && matches!(w[0].0, 's' | 'f' | 'r' | 'x' | 'j'))
+    }
+
+    /// The lowercase keys of the current word, and whether its first letter is a capital, if
+    /// the word may be autocorrected at all: typed here in one go as lowercase letters (a
+    /// capital first letter only at the start of a sentence), after a space, ended by a space
+    /// or , ? !
+    fn slip_keys(&self, opts: &Options, printable: Option<char>) -> Option<(Vec<char>, bool)> {
+        // a word frozen by a tone key typed again is left as typed
+        if !opts.autocorrect || !opts.spell_check || self.tone_taken_back() || self.temp_off_spelling || self.temp_off_engine || self.edited {
+            return None;
+        }
+        // only a space or , ? ! ends the word: not . / - _ : @ (file.txt, URLs, names in code);
+        // a full stop waits for the key after it (see `Pending`)
         if !matches!(printable, Some(' ' | ',' | '?' | '!')) {
             return None;
         }
@@ -726,21 +1158,43 @@ impl Engine {
         }
         let raw: Vec<char> = self.keys.iter().map(|&(c, _)| c).collect();
         let raw_s: String = raw.iter().collect();
-        // an English word, or keys that read clearly as some other foreign word: no slip
-        if crate::correct::is_english(&raw_s) || crate::correct::looks_foreign(&raw_s) {
+        // an English word, or shorthand people type on purpose: no slip
+        if crate::correct::is_english(&raw_s) || crate::correct::is_shorthand(&raw_s) {
             return None;
         }
+        Some((raw, first_caps))
+    }
+
+    /// Autocorrect at the end of a word that is not Vietnamese (see `correct`).
+    fn autocorrect(&self, opts: &Options, printable: Option<char>) -> crate::correct::Fix {
+        use crate::correct::Fix;
+        let Some((raw, first_caps)) = self.slip_keys(opts, printable) else { return Fix::None };
         let style = if opts.learn { self.learned.style } else { crate::learn::Style::default() };
-        let mut fixed = crate::correct::fix(&raw, opts, &style)?;
-        if first_caps {
-            let up: Vec<char> = fixed[0].to_uppercase().collect();
-            fixed.splice(0..1, up);
+        match crate::correct::fix(&raw, opts, &style, &self.before) {
+            Fix::Sure(w) => Fix::Sure(with_capital(w, first_caps)),
+            other => other,
         }
-        Some(fixed)
+    }
+
+    /// The word without its doubled first key, if Quick Telex made a far rarer word of it
+    /// (see `correct::doubled_first_key`).
+    fn doubled_first_key(&self, opts: &Options, printable: Option<char>, shown: &[char]) -> Option<Vec<char>> {
+        if !self.quick_expanded(opts) || self.word.frozen {
+            return None;
+        }
+        let (raw, first_caps) = self.slip_keys(opts, printable)?;
+        let lower: Vec<char> = shown.iter().flat_map(|c| c.to_lowercase()).collect();
+        // (what is no word goes to autocorrect, with every other slip: "ccas" is các)
+        if !crate::correct::known_syllable(&lower) {
+            return None;
+        }
+        let fixed = crate::correct::doubled_first_key(&raw, &lower, opts, &self.before)?;
+        Some(with_capital(fixed, first_caps))
     }
 
     fn backspace(&mut self) -> Output {
         self.revisable = None;
+        self.unsure = None;
         if let Some(mut u) = self.undo.take() {
             let end = u.start + u.fixed.len();
             if !u.space_gone && self.line.len() == end + 1 && self.line[u.start..end] == u.fixed[..] {
@@ -755,17 +1209,27 @@ impl Engine {
                     self.undone = Some(Undone {
                         start: u.start,
                         keys: u.keys.iter().map(|&(c, _)| c).collect(),
-                        plain: u.plain.iter().flat_map(|c| c.to_lowercase()).collect(),
-                        fixed: u.fixed.iter().flat_map(|c| c.to_lowercase()).collect(),
+                        // (without the full stop of a fix made after one)
+                        plain: u.plain.iter().flat_map(|c| c.to_lowercase()).collect::<String>().trim_end_matches('.').to_string(),
+                        fixed: u.fixed.iter().flat_map(|c| c.to_lowercase()).collect::<String>().trim_end_matches('.').to_string(),
                         before: u.before.clone(),
+                        regional: u.regional.clone(),
                     });
                 }
                 self.last = None;
                 let out = self.replace_tail(u.start, u.plain.clone());
-                let (word, keys) = word_from_text(&u.plain, &self.word_opts());
+                if u.plain.last() == Some(&'.') {
+                    // "giẵ." put back: the cursor is after the full stop, no word
+                    self.new_word();
+                    self.pinned = false;
+                    return out;
+                }
+                // (two words put back for a regional fix: the word is the last one)
+                let at = u.plain.iter().rposition(|&c| c == ' ').map_or(0, |i| i + 1);
+                let (word, keys) = word_from_text(&u.plain[at..], &self.word_opts());
                 self.word = word;
                 self.keys = keys;
-                self.word_len = u.plain.len();
+                self.word_len = u.plain.len() - at;
                 self.pinned = true;
                 return out;
             }
@@ -793,6 +1257,29 @@ impl Engine {
         self.edited = true;
         Output::pass()
     }
+}
+
+/// `first`, then `second` on the text it left.
+fn chain(first: Output, second: Output) -> Output {
+    let mut text = first.text;
+    let mut backspaces = first.backspaces;
+    for _ in 0..second.backspaces {
+        if text.pop().is_none() {
+            backspaces += 1;
+        }
+    }
+    text.extend_from_slice(&second.text);
+    let action = if second.action == Action::Replace { Action::Replace } else { Action::ReplaceThenKey };
+    Output { action, backspaces, text }
+}
+
+/// `word` with its first letter a capital, if `caps`.
+fn with_capital(mut word: Vec<char>, caps: bool) -> Vec<char> {
+    if caps {
+        let up: Vec<char> = word[0].to_uppercase().collect();
+        word.splice(0..1, up);
+    }
+    word
 }
 
 fn shifted(c: char, shift: bool) -> char {
@@ -874,47 +1361,4 @@ pub fn word_from_text(text: &[char], opts: &Options) -> (Word, Vec<(char, bool)>
         tone_at: None,
     };
     (w, text.iter().map(|&c| (c, false)).collect())
-}
-
-/// f -> ph, j -> gi, w -> qu (start); g -> ng, h -> nh, k -> ch (end).
-fn quick_consonants(word: &Word, opts: &Options) -> Option<Word> {
-    if word.letters.len() < 2 {
-        return None;
-    }
-    let mut w = word.clone();
-    let mut changed = false;
-    if opts.quick_start {
-        let first = w.letters[0];
-        let pair = match first.base {
-            'f' => Some(('p', 'h')),
-            'j' => Some(('g', 'i')),
-            'w' => Some(('q', 'u')),
-            _ => None,
-        };
-        if let (Some((a, b)), false) = (pair, first.circ || first.horn || first.stroke) {
-            let caps2 = first.caps && w.letters.get(1).map(|l| l.caps).unwrap_or(false);
-            w.letters[0] = Letter::plain(a, first.caps);
-            w.letters.insert(1, Letter::plain(b, caps2));
-            changed = true;
-        }
-    }
-    if opts.quick_end {
-        let n = w.letters.len();
-        let last = w.letters[n - 1];
-        let pair = match last.base {
-            'g' => Some(('n', 'g')),
-            'h' => Some(('n', 'h')),
-            'k' => Some(('c', 'h')),
-            _ => None,
-        };
-        if let Some((a, b)) = pair {
-            if n >= 2 && w.letters[n - 2].is_vowel() {
-                w.letters[n - 1] = Letter::plain(a, last.caps);
-                w.letters.push(Letter::plain(b, last.caps));
-                changed = true;
-            }
-        }
-    }
-    // only when that makes a Vietnamese syllable ("hag" -> "hang", not "rupiah" -> "rupianh")
-    (changed && syllable::check(&w.letters, w.tone, opts.rules(), syllable::Check::Final)).then_some(w)
 }
