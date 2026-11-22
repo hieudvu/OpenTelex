@@ -1,30 +1,51 @@
 //
-//  OpenKey.m
+//  EventTap.m
 //  OpenTelex
 //
 //  The event tap: every key-down goes to the Rust engine
 //  (engine/include/opentelex_engine.h); its answer is applied here by sending
-//  backspaces and Unicode text. Based on OpenKey by Tuyen Mai (GPL-3.0).
+//  backspaces and Unicode text. Also remembers Vietnamese / English per app and site.
+//  The way keys are sent comes from OpenKey by Tuyen Mai (GPL-3.0).
 //
 
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
-#import "AppDelegate.h"
-#import "ViewController.h"
-#import "Settings.h"
+#import "EventTap.h"
 #import "opentelex_engine.h"
+#import "BrowserSite.h"
+#import "CaretText.h"
 
 #define FRONT_APP [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier
 #define OTHER_CONTROL_KEY ((_flag & kCGEventFlagMaskCommand) || (_flag & kCGEventFlagMaskControl) || \
                            (_flag & kCGEventFlagMaskAlternate) || (_flag & kCGEventFlagMaskSecondaryFn) || \
                            (_flag & kCGEventFlagMaskNumericPad) || (_flag & kCGEventFlagMaskHelp))
+// defaults are registered by the app (Settings/Defaults.swift)
 #define LOAD_DATA(VAR, KEY) VAR = (int)[[NSUserDefaults standardUserDefaults] integerForKey:@#KEY]
-// settings added after the first release: on until the user turns them off
-#define LOAD_DATA_DEFAULT(VAR, KEY, DEF) VAR = [[NSUserDefaults standardUserDefaults] objectForKey:@#KEY] ? \
-    (int)[[NSUserDefaults standardUserDefaults] integerForKey:@#KEY] : (DEF)
 #define MAX_CHARS_PER_EVENT 16
 
-extern AppDelegate* appDelegate;
+// see Settings.h
+int vLanguage = 1;
+int vInputType = 2;
+int vCheckSpelling = 1;
+int vUseModernOrthography = 0;
+int vQuickTelex = 1;
+int vSwitchKeyStatus = OT_DEFAULT_SWITCH_KEY;
+int vRestoreIfWrongSpelling = 1;
+int vFixRecommendBrowser = 1;
+int vSendKeyStepByStep = 0;
+int vUseSmartSwitchKey = 1;
+int vRememberPerSite = 1;
+int vUpperCaseFirstChar = 1;
+int vAutoCorrect = 1;
+int vKeepEnglish = 1;
+int vLearn = 1;
+int vRegionalSpelling = 0;
+int vTempOffSpelling = 0;
+int vAllowConsonantZFWJ = 1;
+int vOtherLanguage = 1;
+int vTempOffOpenKey = 0;
+int vPerformLayoutCompat = 0;
+int vFixChromiumBrowser = 0;
 
 // Key positions on a US keyboard, to map other layouts back (vPerformLayoutCompat).
 static NSDictionary *keyStringToKeyCodeMap;
@@ -36,7 +57,11 @@ static NSArray *_chromiumApp;
 static NSArray *_recommendWorkaroundDisabledApp;
 
 static OTEngine *_engine = NULL;
+static bool _caretMoved = false; // a click or an arrow key: the next letter may land inside a word
+static CFMachPortRef _tap;
+static CFRunLoopSourceRef _tapSource;
 static uint16_t Today(void);
+static void QueryFrontMostApp(void);
 static void SaveLearnedIfChanged(void);
 static OTOptions _options;
 static OTAppMemory *_appMemory = NULL;
@@ -62,12 +87,11 @@ static OTOptions CurrentOptions(void) {
     o.quick_telex = vQuickTelex ? 1 : 0;
     o.restore_invalid = vRestoreIfWrongSpelling ? 1 : 0;
     o.allow_zfwj = vAllowConsonantZFWJ ? 1 : 0;
-    o.quick_start = vQuickStartConsonant ? 1 : 0;
-    o.quick_end = vQuickEndConsonant ? 1 : 0;
     o.upper_first = vUpperCaseFirstChar ? 1 : 0;
     o.autocorrect = vAutoCorrect ? 1 : 0;
     o.keep_english = vKeepEnglish ? 1 : 0;
     o.learn = vLearn ? 1 : 0;
+    o.regional = vRegionalSpelling ? 1 : 0;
     return o;
 }
 
@@ -81,6 +105,7 @@ static void SyncEngineOptions(void) {
 }
 
 void RequestNewSession(void) {
+    _caretMoved = true; // wherever the cursor is now, it may be inside a word
     if (_engine) ot_engine_reset(_engine);
 }
 
@@ -97,33 +122,126 @@ static void SaveAppMemory(void) {
     [[NSUserDefaults standardUserDefaults] setObject:data forKey:@"smartSwitchKey"];
 }
 
+static NSString *_frontHost = nil;   // site in the front browser tab (vRememberPerSite), or nil
+static BOOL _frontExcluded = NO;     // the front app is in "Không bao giờ gõ tiếng Việt"
+
 static void QueryFrontMostApp(void) {
     NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
-    if ([app.bundleIdentifier isEqualToString:OPENKEY_BUNDLE]) return;
+    if ([app.bundleIdentifier isEqualToString:NSBundle.mainBundle.bundleIdentifier]) return;
     _frontMostApp = app.bundleIdentifier ?: (app.localizedName ?: @"UnknownApp");
+    _frontHost = vUseSmartSwitchKey && vRememberPerSite ? FrontBrowserHost(app) : nil;
+    _frontExcluded = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"ExcludedApps"] containsObject:_frontMostApp];
 }
 
-void OnActiveAppChanged(void) {
-    QueryFrontMostApp();
-    if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
-    int saved = ot_app_memory_get(_appMemory, _frontMostApp.UTF8String);
+/// "bundle id|host": how a site is saved next to the apps.
+static NSString *SiteKey(void) {
+    return _frontHost ? [NSString stringWithFormat:@"%@|%@", _frontMostApp, _frontHost] : nil;
+}
+
+/// Switch to what was remembered for the front site, else for the front app.
+static void ApplyRemembered(void) {
+    if (!vUseSmartSwitchKey || !_appMemory || [_frontMostApp isEqualToString:@"UnknownApp"]) return;
+    NSString *site = SiteKey();
+    int saved = site ? ot_app_memory_get(_appMemory, site.UTF8String) : -1;
+    if (saved < 0) saved = ot_app_memory_get(_appMemory, _frontMostApp.UTF8String);
     if (saved < 0) { // first time in this app: remember the current language
         ot_app_memory_set(_appMemory, _frontMostApp.UTF8String, (uint8_t)vLanguage);
         SaveAppMemory();
     } else if ((saved & 1) != vLanguage) {
         vLanguage = saved & 1;
-        [appDelegate onImputMethodChanged:NO];
         RequestNewSession();
+        OTLanguageDidChange();
     }
 }
 
-void OnInputMethodChanged(void) {
+void OnActiveAppChanged(void) {
+    QueryFrontMostApp();
+    if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
+    ApplyRemembered();
+}
+
+/// The tab may have changed (click, ⌘L, ⌘T, ⌃Tab, Return, or the 1 s check): read the site again.
+void CheckFrontSite(void) {
+    if (!vUseSmartSwitchKey || !vRememberPerSite || !IsSiteAwareBrowser(_frontMostApp)) {
+        _frontHost = nil;
+        return;
+    }
+    NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+    if (![app.bundleIdentifier isEqualToString:_frontMostApp]) return;
+    NSString *host = FrontBrowserHost(app);
+    if (host == _frontHost || [host isEqualToString:_frontHost]) return;
+    _frontHost = host;
+    RequestNewSession();
+    ApplyRemembered();
+}
+
+static void CheckFrontSiteSoon(void) {
+    if (!vUseSmartSwitchKey || !vRememberPerSite || !IsSiteAwareBrowser(_frontMostApp)) return;
+    // never in the tap callback: AX calls can take a while
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFrontSite(); });
+}
+
+static void RememberLanguage(void) {
     if (vUseSmartSwitchKey) {
         QueryFrontMostApp();
-        ot_app_memory_set(_appMemory, _frontMostApp.UTF8String, (uint8_t)vLanguage);
+        if ([_frontMostApp isEqualToString:@"UnknownApp"]) return;
+        // in a browser tab the switch belongs to the site; the app keeps its own default
+        NSString *key = SiteKey() ?: _frontMostApp;
+        ot_app_memory_set(_appMemory, key.UTF8String, (uint8_t)vLanguage);
         SaveAppMemory();
     }
 }
+
+#pragma mark - Remembered apps and sites (settings window, menu)
+
+NSString *CurrentSiteHost(void) { return vUseSmartSwitchKey ? _frontHost : nil; }
+
+/// The value saved for the front site, or -1.
+int CurrentSiteRemembered(void) {
+    NSString *site = SiteKey();
+    return site && _appMemory ? ot_app_memory_get(_appMemory, site.UTF8String) : -1;
+}
+
+/// Remember the current language for the front site, or forget the site (it then follows the app).
+void SetCurrentSiteRemembered(BOOL on) {
+    NSString *site = SiteKey();
+    if (!site || !_appMemory) return;
+    if (on) ot_app_memory_set(_appMemory, site.UTF8String, (uint8_t)vLanguage);
+    else ot_app_memory_remove(_appMemory, site.UTF8String);
+    SaveAppMemory();
+}
+
+/// Everything remembered: @[key, @"0" or @"1"], keys "bundle id" or "bundle id|host".
+NSArray<NSArray<NSString *> *> *RememberedEntries(void) {
+    NSMutableArray *out = [NSMutableArray array];
+    if (!_appMemory) return out;
+    size_t n = ot_app_memory_count(_appMemory);
+    char key[512];
+    for (size_t i = 0; i < n; i++) {
+        int v = ot_app_memory_entry(_appMemory, i, key, sizeof key);
+        if (v < 0) break;
+        [out addObject:@[[NSString stringWithUTF8String:key] ?: @"", (v & 1) ? @"1" : @"0"]];
+    }
+    return out;
+}
+
+void SetRemembered(NSString *key, BOOL vietnamese) {
+    if (!_appMemory || !key.length) return;
+    ot_app_memory_set(_appMemory, key.UTF8String, vietnamese ? 1 : 0);
+    SaveAppMemory();
+    QueryFrontMostApp();
+    ApplyRemembered();
+}
+
+void ForgetRemembered(NSString *key) {
+    if (!_appMemory) return;
+    ot_app_memory_remove(_appMemory, key.UTF8String);
+    SaveAppMemory();
+}
+
+BOOL FrontAppExcluded(void) { return _frontExcluded; }
+
+void RefreshFrontApp(void) { QueryFrontMostApp(); }
 
 #pragma mark - Learned habits (engine/src/learn.rs)
 
@@ -171,27 +289,41 @@ void ForgetLearned(NSString *keys) {
 
 #pragma mark - Init
 
-void OpenKeyInit(void) {
+void OTSetLanguage(int vietnamese) {
+    vLanguage = vietnamese ? 1 : 0;
+    RememberLanguage();
+    RequestNewSession();
+    OTLanguageDidChange();
+}
+
+void OTLoadSettings(void) {
+    LOAD_DATA(vLanguage, InputMethod);
+    LOAD_DATA(vInputType, InputType);
+    if (vInputType < 0 || vInputType == 1 || vInputType > 3) vInputType = 2; // VNI is gone
+    LOAD_DATA(vSwitchKeyStatus, SwitchKeyStatus);
+    if (vSwitchKeyStatus == 0) vSwitchKeyStatus = OT_DEFAULT_SWITCH_KEY;
     LOAD_DATA(vCheckSpelling, Spelling);
     LOAD_DATA(vQuickTelex, QuickTelex);
     LOAD_DATA(vUseModernOrthography, ModernOrthography);
-    LOAD_DATA_DEFAULT(vRestoreIfWrongSpelling, RestoreIfInvalidWord, 1);
+    LOAD_DATA(vRestoreIfWrongSpelling, RestoreIfInvalidWord);
     LOAD_DATA(vFixRecommendBrowser, FixRecommendBrowser);
     LOAD_DATA(vSendKeyStepByStep, SendKeyStepByStep);
     LOAD_DATA(vUseSmartSwitchKey, UseSmartSwitchKey);
+    LOAD_DATA(vRememberPerSite, RememberPerSite);
     LOAD_DATA(vUpperCaseFirstChar, UpperCaseFirstChar);
-    LOAD_DATA_DEFAULT(vAutoCorrect, AutoCorrect, 1);
-    LOAD_DATA_DEFAULT(vKeepEnglish, KeepEnglish, 1);
-    LOAD_DATA_DEFAULT(vLearn, Learn, 1);
+    LOAD_DATA(vAutoCorrect, AutoCorrect);
+    LOAD_DATA(vKeepEnglish, KeepEnglish);
+    LOAD_DATA(vLearn, Learn);
+    LOAD_DATA(vRegionalSpelling, RegionalSpelling);
     LOAD_DATA(vTempOffSpelling, vTempOffSpelling);
     LOAD_DATA(vAllowConsonantZFWJ, vAllowConsonantZFWJ);
-    LOAD_DATA(vQuickEndConsonant, vQuickEndConsonant);
-    LOAD_DATA(vQuickStartConsonant, vQuickStartConsonant);
     LOAD_DATA(vOtherLanguage, vOtherLanguage);
     LOAD_DATA(vTempOffOpenKey, vTempOffOpenKey);
     LOAD_DATA(vFixChromiumBrowser, vFixChromiumBrowser);
     LOAD_DATA(vPerformLayoutCompat, vPerformLayoutCompat);
+}
 
+static void EngineInit(void) {
     keyStringToKeyCodeMap = @{
         // number row
         @"`": @50, @"~": @50, @"1": @18, @"!": @18, @"2": @19, @"@": @19, @"3": @20, @"#": @20, @"4": @21, @"$": @21,
@@ -228,6 +360,7 @@ void OpenKeyInit(void) {
     ot_engine_learned_load(_engine, learned.bytes, learned.length);
     ot_engine_learned_set_day(_engine, Today());
     SaveLearnedIfChanged();
+    QueryFrontMostApp();
 }
 
 #pragma mark - Sending
@@ -372,11 +505,9 @@ static bool CheckHotKey(int hotKeyData, bool checkKeyCode) {
 }
 
 static void SwitchLanguage(void) {
-    vLanguage = vLanguage ? 0 : 1;
     if (HAS_BEEP(vSwitchKeyStatus))
         NSBeep();
-    [appDelegate onImputMethodChanged:YES];
-    RequestNewSession();
+    OTSetLanguage(!vLanguage);
 }
 
 static CGKeyCode LayoutCompatKeyCode(CGEventRef event, CGKeyCode fallback) {
@@ -400,9 +531,91 @@ static BOOL IsOtherLanguageLayout(void) {
     return other;
 }
 
+#pragma mark - Gõ thử (settings window)
+
+// The keys typed into the settings window's Gõ thử field, so it can show them. Recorded only
+// while that field asks for it and OpenTelex itself is the active app; never anywhere else.
+int vRecordTypedKeys = 0;
+static NSMutableString *_typedKeys;
+
+NSString *TypedKeys(void) { return _typedKeys ? [_typedKeys copy] : @""; }
+void ClearTypedKeys(void) { [_typedKeys setString:@""]; }
+
+static void RecordTypedKey(CGEventRef event, CGKeyCode keycode, CGEventFlags flags) {
+    if (!vRecordTypedKeys || !NSRunningApplication.currentApplication.isActive) return;
+    if (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl)) return;
+    if (!_typedKeys) _typedKeys = [NSMutableString string];
+    if (keycode == kVK_Delete) {
+        [_typedKeys appendString:@"⌫"];
+    } else {
+        UniChar typed[4];
+        UniCharCount len = 0;
+        CGEventKeyboardGetUnicodeString(event, 4, &len, typed);
+        if (len == 0 || typed[0] < 0x20 || typed[0] == 0x7F) return;
+        [_typedKeys appendString:[NSString stringWithCharacters:typed length:len]];
+    }
+    if (_typedKeys.length > 200)
+        [_typedKeys deleteCharactersInRange:NSMakeRange(0, _typedKeys.length - 200)];
+}
+
+#pragma mark - Editing a word already on screen
+
+static bool IsNavigationKey(CGKeyCode k) {
+    return k == kVK_LeftArrow || k == kVK_RightArrow || k == kVK_UpArrow || k == kVK_DownArrow ||
+           k == kVK_Home || k == kVK_End || k == kVK_PageUp || k == kVK_PageDown;
+}
+
+/// The letters (and digits) at the start of `s`: the rest of the word the cursor is in.
+static NSString *LeadingWord(NSString *s) {
+    NSCharacterSet *word = [NSCharacterSet alphanumericCharacterSet];
+    NSUInteger n = 0;
+    while (n < s.length && [word characterIsMember:[s characterAtIndex:n]]) n++;
+    return [s substringToIndex:n];
+}
+
+/// The first letter after the cursor moved: if it lands in or right after a word, let the
+/// engine carry on that word, so a tone or mark key changes it ("giu|a" + x → "giũa").
+/// Returns the event to hand back (or NULL when it was replaced); `handled` says whether it did.
+static CGEventRef ResumeWordAtCaret(CGEventRef event, bool shift, bool capsLock, bool *handled) {
+    *handled = false;
+    NSString *before, *after;
+    if (!ReadTextAroundCaret(&before, &after)) return event;
+    NSString *rest = LeadingWord(after);
+    NSString *whole = [before stringByAppendingString:rest];
+    unichar last = whole.length ? [whole characterAtIndex:whole.length - 1] : ' ';
+    if (![[NSCharacterSet alphanumericCharacterSet] characterIsMember:last]) return event; // not at a word
+    ot_engine_resume(_engine, whole.UTF8String);
+    OTResult r;
+    ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+    *handled = true;
+    if (r.action == OT_ACTION_PASS) {
+        // a plain letter: it goes where the cursor is. Inside a word the engine can't follow
+        // the text after it: start over from this letter, which it must still see (without
+        // it "free" in a field that only looked mid-word would be "f" + "ree", frê)
+        if (rest.length) {
+            ot_engine_reset(_engine);
+            ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+            if (r.action != OT_ACTION_PASS) { // a lone w is ư
+                ApplyResult(&r, event);
+                return NULL;
+            }
+        }
+        return event;
+    }
+    // the word changes: go to its end first, then the engine rewrites it from there
+    for (NSUInteger i = 0; i < rest.length; i++) PostKey(kVK_RightArrow, 0);
+    ApplyResult(&r, event);
+    return NULL;
+}
+
 #pragma mark - Event tap callback
 
-CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+    // macOS turns a slow tap off; turn it back on
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        if (_tap) CGEventTapEnable(_tap, true);
+        return event;
+    }
     // our own events
     if (CGEventGetIntegerValueField(event, kCGEventSourceStateID) == CGEventSourceGetSourceStateID(myEventSource)) {
         return event;
@@ -447,12 +660,29 @@ CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         }
     }
 
+    if (type == kCGEventKeyDown)
+        RecordTypedKey(event, _keycode, _flag);
+
     if (type != kCGEventKeyDown && type != kCGEventKeyUp &&
         type != kCGEventLeftMouseDown && type != kCGEventRightMouseDown &&
         type != kCGEventLeftMouseDragged && type != kCGEventRightMouseDragged)
         return event;
 
     _proxy = proxy;
+
+    if (_frontExcluded) // "Không bao giờ gõ tiếng Việt"
+        return event;
+
+    // the tab may change: a click, ⌘L / ⌘T / ⌘W / ⌘[ / ⌘], ⌃Tab, Return in the address bar
+    if (type == kCGEventLeftMouseDown ||
+        (type == kCGEventKeyDown && (((_flag & kCGEventFlagMaskCommand) && (_keycode == kVK_ANSI_L || _keycode == kVK_ANSI_T ||
+                                       _keycode == kVK_ANSI_W || _keycode == kVK_ANSI_LeftBracket || _keycode == kVK_ANSI_RightBracket)) ||
+                                     ((_flag & kCGEventFlagMaskControl) && _keycode == kVK_Tab) || _keycode == kVK_Return)))
+        CheckFrontSiteSoon();
+
+    if (type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown ||
+        (type == kCGEventKeyDown && IsNavigationKey(_keycode)))
+        _caretMoved = true;
 
     if (vLanguage == 0) // English
         return event;
@@ -472,6 +702,24 @@ CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     SyncEngineOptions();
     bool shift = (_flag & kCGEventFlagMaskShift) != 0;
     bool capsLock = !shift && (_flag & kCGEventFlagMaskAlphaShift) != 0; // Shift+Caps Lock is still upper case on a Mac
+    if (_caretMoved && !IsNavigationKey(_keycode)) {
+        _caretMoved = false;
+        // only a letter typed on its own can be a tone or mark key
+        if (!OTHER_CONTROL_KEY && !(_keycode == kVK_Delete || _keycode == kVK_ForwardDelete)) {
+            UniChar ch[4];
+            UniCharCount len = 0;
+            CGEventKeyboardGetUnicodeString(event, 4, &len, ch);
+            if (len == 1 && ((ch[0] >= 'a' && ch[0] <= 'z') || (ch[0] >= 'A' && ch[0] <= 'Z'))) {
+                bool handled;
+                CGEventRef out = ResumeWordAtCaret(event, shift, capsLock, &handled);
+                if (handled) {
+                    SaveLearnedIfChanged();
+                    return out;
+                }
+            }
+        }
+    }
+
     OTResult r;
     ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
     SaveLearnedIfChanged();
@@ -479,4 +727,33 @@ CGEventRef OpenKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef e
         return event;
     ApplyResult(&r, event);
     return NULL;
+}
+
+#pragma mark - Start / stop
+
+bool OTEventTapRunning(void) { return _tap != NULL; }
+
+bool OTEventTapStart(void) {
+    if (_tap) return true;
+    if (!_engine) EngineInit();
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
+                       CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventLeftMouseDown) |
+                       CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventLeftMouseDragged) |
+                       CGEventMaskBit(kCGEventRightMouseDragged);
+    _tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, TapCallback, NULL);
+    if (!_tap) return false;
+    _tapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, _tap, 0);
+    CFRunLoopAddSource(CFRunLoopGetMain(), _tapSource, kCFRunLoopCommonModes);
+    CGEventTapEnable(_tap, true);
+    return true;
+}
+
+void OTEventTapStop(void) {
+    if (!_tap) return;
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), _tapSource, kCFRunLoopCommonModes);
+    CFRelease(_tapSource);
+    _tapSource = NULL;
+    CFMachPortInvalidate(_tap);
+    CFRelease(_tap);
+    _tap = NULL;
 }

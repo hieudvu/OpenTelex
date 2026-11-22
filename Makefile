@@ -1,6 +1,8 @@
 # OpenTelex
 #
-#   make b                  build Release (arm64), sign, notarize, staple, DMG  -> build/dist/
+#   make b                  build Release (arm64), sign, notarize, staple, DMG  -> build/dist/,
+#                           then install it in /Applications and restart it (log: build/logs/)
+#   make install            install the last Release build in /Applications and restart it
 #   make dev                Debug build signed with Developer ID, then (re)launch it
 #   make run                relaunch the last dev build
 #   make project            regenerate macos/OpenTelex.xcodeproj from macos/project.yml
@@ -13,14 +15,26 @@
 SHELL := /bin/bash
 DEV_DERIVED := build/dev
 DEV_APP := $(DEV_DERIVED)/Build/Products/Debug/OpenTelex.app
+RELEASE_APP := build/release/Build/Products/Release/OpenTelex.app
 
-.PHONY: b dev run project icons appcast release test clean
+.PHONY: b install dev run project icons appcast release test clean
 
 project:
 	cd macos && xcodegen generate --spec project.yml --quiet
 
+# one progress line; the whole run in build/logs/make-b-latest.log (VERBOSE=1: step lines)
+# (on CI, where release.yml runs it: everything printed, nothing installed)
 b:
-	scripts/build.sh
+	@scripts/make-b.sh
+
+# quits any OpenTelex (dev or installed), replaces /Applications/OpenTelex.app, opens it
+install:
+	@test -d "$(RELEASE_APP)" || { echo "no Release build: run make b"; exit 1; }
+	-@pkill -x OpenTelex; sleep 0.5
+	rm -rf /Applications/OpenTelex.app
+	ditto "$(RELEASE_APP)" /Applications/OpenTelex.app
+	open /Applications/OpenTelex.app
+	@echo "✅ installed → /Applications/OpenTelex.app"
 
 dev: project
 	xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration Debug \

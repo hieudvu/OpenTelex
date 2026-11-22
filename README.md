@@ -16,7 +16,7 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app. Event tap `macos/OpenTelex/OpenKey.m` gọi thẳng vào đây. `engine/tests/legacy/` + `engine/tests/oracle.cpp` là engine C++ cũ của OpenKey, chỉ dùng làm mốc so sánh trong differential test |
+| `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app và trang web. Event tap `macos/OpenTelex/EventTap.m` gọi thẳng vào đây; phần còn lại của app là Swift (`macos/OpenTelex/App`, `macos/OpenTelex/Settings`). `engine/tests/legacy/` + `engine/tests/oracle.cpp` là engine C++ cũ của OpenKey, chỉ dùng làm mốc so sánh trong differential test |
 | `macos/` | App macOS. `project.yml` (XcodeGen) sinh ra `OpenTelex.xcodeproj` (không commit) |
 | `windows/` | Trống (`.gitkeep`). Không hỗ trợ Windows; mã gốc nằm ở repo OpenKey và trong lịch sử git |
 | `assets/app-icon/` | Icon "Mũ nổi": `.icon` Liquid Glass, `.icns` cho macOS 15, icon Vi/En. `build/` được commit |
@@ -31,7 +31,7 @@ Xcode chạy `scripts/build-engine.sh` trước mỗi lần build để dựng `
 
 ```sh
 make dev                # bản Debug, ký Developer ID (giữ quyền Trợ năng qua các lần build), rồi chạy
-make b                  # Release arm64: ký, notarize, staple, DMG -> build/dist/ (luôn notarize)
+make b                  # Release arm64: ký, notarize, staple, DMG -> build/dist/ (luôn notarize), rồi cài vào /Applications và mở lại
 make project            # chỉ sinh lại macos/OpenTelex.xcodeproj
 make icons              # build lại icon (cần Chrome/Edge và Pillow)
 make test               # cargo test + differential test với engine C++ cũ
@@ -62,4 +62,4 @@ Secrets cần đặt cho CI:
 
 GPL-3.0, như OpenKey gốc. Xem [LICENSE](LICENSE).
 
-Bảng tần suất từ của bộ tự sửa lỗi (`engine/src/data/`) lấy từ [FrequencyWords](https://github.com/hermitdave/FrequencyWords) của Hermit Dave (dữ liệu OpenSubtitles 2018), giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Danh sách từ tiếng Anh được lọc thêm bằng bộ kiểm tra chính tả của macOS. Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và [wordfreq](https://github.com/rspeer/wordfreq) của Robyn Speer (CC BY-SA 4.0). Cách tạo lại: `engine/tests/gen_autocorrect_data.py`. Bảng cặp từ tiếng Anh (`engine/src/data/en_pairs.bin`) dựng từ câu tiếng Anh của [Tatoeba](https://tatoeba.org), giấy phép [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/); cách tạo lại: `engine/tests/gen_pairs.py`.
+Bảng tần suất từ của bộ tự sửa lỗi (`engine/src/data/`) lấy từ [FrequencyWords](https://github.com/hermitdave/FrequencyWords) của Hermit Dave (dữ liệu OpenSubtitles 2018), giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Danh sách từ tiếng Anh được lọc thêm bằng bộ kiểm tra chính tả của macOS. Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và [wordfreq](https://github.com/rspeer/wordfreq) của Robyn Speer (CC BY-SA 4.0). Cách tạo lại: `engine/tests/gen_autocorrect_data.py`. Bảng cặp từ tiếng Anh (`engine/src/data/en_pairs.bin`) dựng từ câu tiếng Anh của [Tatoeba](https://tatoeba.org), giấy phép [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/); cách tạo lại: `engine/tests/gen_pairs.py`. Bảng cặp từ sửa lỗi phát âm vùng miền (`engine/src/data/vi_regional.tsv`) đếm từ [Leipzig Corpora Collection](https://wortschatz.uni-leipzig.de/en/download/Vietnamese) (vie_news_2022_300K, vie_wikipedia_2021_300K; D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), và câu tiếng Việt của Tatoeba; cách tạo lại: `engine/tests/gen_regional.py`. Âm tiết hiếm có trong từ điển (`engine/src/data/vi_dictionary.txt`) lấy từ danh sách Viet74K ([duyet/vietnamese-wordlist](https://github.com/duyet/vietnamese-wordlist)) qua `engine/tests/gen_dictionary_syllables.py`.

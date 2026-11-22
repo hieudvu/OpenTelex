@@ -36,8 +36,6 @@
 	<string>OpenTelex reads the address of the current browser tab to remember Vietnamese/English per website.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>OpenTelex © 2026 Hieu Vu. Based on OpenKey © 2019 Tuyen Mai. GPL-3.0.</string>
-	<key>NSMainStoryboardFile</key>
-	<string>Main</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUEnableAutomaticChecks</key>

@@ -56,6 +56,9 @@ targets:
         # the Rust engine phase runs cargo on ../engine
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         HEADER_SEARCH_PATHS: $(SRCROOT)/../engine/include
+        # the app is Swift (OpenTelex/App, OpenTelex/Settings); EventTap.m is the C side
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: OpenTelex/OpenTelex-Bridging-Header.h
         OTHER_LDFLAGS: $(TARGET_TEMP_DIR)/engine/libopentelex_engine.a
         GCC_WARN_INHIBIT_ALL_WARNINGS: NO
       configs:

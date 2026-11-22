@@ -102,7 +102,7 @@ Makefile:
 
 | Target | Làm gì |
 |---|---|
-| `make b` | Build Release arm64, ký, notarize, staple, DMG vào `build/dist/` |
+| `make b` | Build Release arm64, ký, notarize, staple, DMG vào `build/dist/`, rồi cài vào `/Applications` và mở lại (trừ trên CI) |
 | `make dev` | Build Debug, ký Developer ID (để không mất quyền Trợ năng mỗi lần build), chạy app |
 | `make test` | Build và chạy `engine/tests` |
 | `make release VERSION=3.0.0` | Cập nhật version, tag `v3.0.0`, push → CI làm phần còn lại |
@@ -120,7 +120,7 @@ GitHub Actions:
 3. **Lớp Swift quanh engine**: định nghĩa protocol `TypingEngine` (key in → hành động: xoá n ký tự, chèn chuỗi). Bọc engine C++ cũ vào đó. **Không** đầu tư sửa sâu engine C++: chỉ cố định Unicode, tắt macro/VNI qua cấu hình, vì nó sẽ bị thay.
 4. **Độ tin cậy macOS**: re-enable tap + watchdog, tag event, nhận diện Spotlight/Siri AI/Raycast/Alfred qua AX thay vì window list, `InjectionPolicy` theo app + role, Secure Input, poll quyền, SMAppService.
 5. **Ghi nhớ theo app + web**: `ContextStore` lưu `[String: Bool]` (JSON trong Application Support), `BrowserURLResolver`, mục "Nhớ … cho trang này" trong menu.
-6. **UI SwiftUI** theo `docs/redesign/index.html`: menu thanh menu (NSMenu), cửa sổ Cài đặt kiểu System Settings, onboarding cấp quyền, icon mới "Mũ nổi" (đã dựng xong: `assets/app-icon/`, build bằng `scripts/build-app-icons.sh` → `Assets.car` Liquid Glass cho macOS 26/27 + `OpenTelexLegacy.icns` cho macOS 15).
+6. **UI SwiftUI** (cửa sổ Cài đặt xong 2026-11-21: `macos/OpenTelex/Settings/`, bỏ storyboard và các view controller Obj-C; app shell viết lại bằng Swift (`macos/OpenTelex/App/`: AppDelegate, StatusMenu, MainMenu, Defaults), bỏ AppDelegate.m / OpenKeyManager / MJAccessibilityUtils của OpenKey; phần C chỉ còn `EventTap.m` (đổi tên từ OpenKey.m); menu thanh menu rút gọn theo mock. nhớ theo trang web xong 2026-11-21: đọc host qua AX (`AXDocument` của cửa sổ, hoặc `AXURL` của `AXWebArea`), lưu `bundleId|host` cạnh các app, kiểm tra lại sau click / ⌘L / ⌘T / ⌘W / ⌃Tab / Return và mỗi 1s khi trình duyệt ở trước; chưa có AppleScript dự phòng; danh sách "Không bao giờ gõ tiếng Việt". Chưa làm: onboarding cấp quyền, cách gửi chữ theo từng app) theo `docs/redesign/index.html`: menu thanh menu (NSMenu), cửa sổ Cài đặt kiểu System Settings, onboarding cấp quyền, icon mới "Mũ nổi" (đã dựng xong: `assets/app-icon/`, build bằng `scripts/build-app-icons.sh` → `Assets.car` Liquid Glass cho macOS 26/27 + `OpenTelexLegacy.icns` cho macOS 15).
 7. **Engine Rust** (mục 7): xong (2026-11-20). `engine/` (syllable, telex, session, ffi), golden test cho ~8.200 âm tiết thật, differential test với C++ trong CI. App không còn dòng C++ nào: `OpenKey.m` (Obj-C) gọi thẳng C ABI của Rust; mã phím mac và nhớ Việt/Anh theo app (định dạng blob `smartSwitchKey` cũ, giữ được cài đặt) cũng ở Rust. Gõ tắt, công cụ chuyển mã và bảng mã đã xoá khỏi app. Engine C++ cũ dời vào `engine/tests/legacy/` (cùng `engine/tests/oracle.cpp`), chỉ còn là oracle cho differential test.
 8. **Tự sửa lỗi + học** theo `docs/AUTOCORRECT.md` mục 7: M0 (bảng va chạm + differential test) làm ngay trên engine C++ cũ; M1 loại A (sửa ngay lúc gõ) và M2 (nhớ theo chuỗi phím) bật mặc định; M3 loại B là Beta tự bật.
 9. ~~Windows~~: bỏ (2026-11-20). Mã Windows đã xoá (2026-11-21), `windows/` chỉ còn `.gitkeep`; bản gốc vẫn có ở repo OpenKey upstream và trong lịch sử git.
@@ -161,4 +161,4 @@ Chi tiết thiết kế tự sửa lỗi + tự học: `docs/AUTOCORRECT.md` (v2
 2. ~~macOS tối thiểu~~ → **Đã chốt: macOS 15 trở lên**, hỗ trợ 15, 26, 27 (Liquid Glass).
 3. Bundle id `dev.hieuvd.opentelex` và có cần migrate cài đặt từ OpenKey cũ không?
 4. Update: Sparkle (tự tải và cài) hay chỉ check GitHub API rồi mở trang Release?
-5. Giữ các tuỳ chọn tuỳ chọn: Gõ nhanh (cc=ch…), z/f/w/j làm phụ âm, tương thích Dvorak — giữ hay bỏ?
+5. Giữ các tuỳ chọn tuỳ chọn: Gõ nhanh (cc=ch…), z/f/w/j làm phụ âm, tương thích Dvorak — giữ hay bỏ? Đã quyết: bỏ "Phụ âm đầu" (f→ph, j→gi, w→qu) và "Phụ âm cuối" (g→ng, h→nh, k→ch); "Gõ nhanh phụ âm" (chỉ ở đầu từ), "Viết hoa chữ cái đầu câu" và z/f/w/j bật mặc định.
