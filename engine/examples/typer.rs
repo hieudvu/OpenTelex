@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, quick_telex: false, allow_zfwj: false, upper_first: false, ..Options::default() };
+    let mut o = Options { autocorrect: false, keep_english: false, learn: false, restore_invalid: false, allow_zfwj: false, upper_first: false, ..Options::default() };
     for kv in args.chunks(2) {
         let (k, v) = (kv[0].as_str(), kv.get(1).map(|s| s.as_str()).unwrap_or(""));
         let b = v == "1";
@@ -14,7 +14,6 @@ fn main() {
             "--type" => o.method = match v { "telex" => Method::Telex, "simple2" => Method::SimpleTelex2, _ => Method::SimpleTelex1 },
             "--spelling" => o.spell_check = b,
             "--modern" => o.modern_tone = b,
-            "--quick-telex" => o.quick_telex = b,
             "--restore" => o.restore_invalid = b,
             "--zfwj" => o.allow_zfwj = b,
             // (the legacy oracle's quick start / end consonants are gone from the engine)
@@ -33,6 +32,8 @@ fn main() {
         let line = line.unwrap();
         if line.is_empty() || line.starts_with('#') { continue; }
         let mut e = Engine::new(o);
-        writeln!(out, "{}\t{}", line, type_keys(&mut e, &line)).unwrap();
+        // "\n" in a line is Enter (the result shows it the same way)
+        let got = type_keys(&mut e, &line.replace("\\n", "\n")).replace('\n', "\\n");
+        writeln!(out, "{}\t{}", line, got).unwrap();
     }
 }

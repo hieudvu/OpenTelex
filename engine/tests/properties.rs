@@ -30,7 +30,6 @@ fn all_options() -> Vec<Options> {
                 method,
                 spell_check: !b(0),
                 modern_tone: !b(1),
-                quick_telex: b(2),
                 restore_invalid: b(3),
                 allow_zfwj: b(4),
                 upper_first: b(7),

@@ -14,7 +14,7 @@
 # Every difference is still written to build/differential/<set>-<corpus>.diff for review.
 #
 # Usage: engine/tests/differential.sh [option-set …]
-#   option sets: default telex simple2 nospell oldtone restore quick smart
+#   option sets: default telex simple2 nospell oldtone restore smart
 #   smart: restore plus autocorrect and keep-English (the app's defaults), against legacy restore.
 #          Those two change words on purpose (random syllables that are English words, slips like
 #          "hroi"), so for smart only the English counts gate; the rest is written for review.
@@ -25,7 +25,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build/differential"
 mkdir -p "$OUT"
 SETS=("$@")
-[ ${#SETS[@]} -gt 0 ] || SETS=(default telex simple2 nospell oldtone restore quick smart)
+[ ${#SETS[@]} -gt 0 ] || SETS=(default telex simple2 nospell oldtone restore smart)
 
 flags() {
   case "$1" in
@@ -35,7 +35,6 @@ flags() {
     nospell) echo "--type simple1 --spelling 0" ;;
     oldtone) echo "--type simple1 --modern 0" ;;
     restore) echo "--type simple1 --restore 1" ;;
-    quick)   echo "--type telex --quick-telex 1" ;;
     smart)   echo "--type simple1 --restore 1" ;;
     *) echo "unknown option set $1" >&2; exit 2 ;;
   esac

@@ -14,3 +14,7 @@ servers setup share sheet shop shopee sprint sql staging startup story stream sy
 tag task tasks team template test tested tests ticket tickets token tokens tool tools
 track tracking trend ui update upload url user users video vlog web website
 widget wifi workflow workshop zoom
+# names of tools, libraries and identifiers autocorrect took for slips ("cron" came out con,
+# "tokio" tôi, "serde" để, "tmux" mũ) or a doubled letter was taken out of ("errno", "isset")
+asus bufio choco chown conf cors cron crontab dask ddos deps dist errno gif gifs hsts inf isset lexer
+miro msi napas nuxt orm rsa serde sso terraform tmux tokio tox uri usr var waf

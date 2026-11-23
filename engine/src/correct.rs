@@ -47,7 +47,7 @@ const VI_PAIRS: &[u8] = include_bytes!("data/vi_pairs.bin");
 
 /// Scores are natural logs of words per million. Tuned on the chat benchmark (tests/bench),
 /// checked on the synthetic one. Values in hundredths.
-static PARAMS: [AtomicI32; 33] = [
+static PARAMS: [AtomicI32; 34] = [
     AtomicI32::new(150),  // MARGIN: the best fix must beat the next one by this
     AtomicI32::new(100),  // FLOOR: and score at least this
     AtomicI32::new(100),  // EN_OVER: English kept when its score beats the Vietnamese one by this
@@ -76,11 +76,12 @@ static PARAMS: [AtomicI32; 33] = [
     AtomicI32::new(200),  // TWO_GROUPS: and so do keys with two vowel groups
     AtomicI32::new(80),   // VI_PAIR: times how much a fix goes with the word before it ("tối nay"),
     AtomicI32::new(500),  // VI_PAIR_MAX: up to this much
-    AtomicI32::new(250),  // QUICK_MARGIN: "ccos" is có, not chó, when có is this much commoner
     AtomicI32::new(-150), // SLIP_REGIONAL: n/l, s/x, tr/ch, d/gi/r written for each other (regional spelling on)
     AtomicI32::new(450),  // FOREIGN_INITIAL: keys that start with f, j or z need a fix this much commoner
-    AtomicI32::new(-150), // QUICK_USE: a fix that reads a doubled first key as Quick Telex (cc = ch)
     AtomicI32::new(400),  // UNSURE_WITHIN: fixes this close to the best one wait for the next word to choose
+    AtomicI32::new(300),  // UNMARKED_COMMON: a word this common may be what a word typed without marks was meant to be (regional spelling leaves it)
+    AtomicI32::new(50),   // RESOLVE_OVER: the next word must go with the fix it picks this much more than with any other
+    AtomicI32::new(200),  // CAPS_FLOOR: a fix for keys in capitals must score this much more (abbreviations, names)
 ];
 const MARGIN: usize = 0;
 const FLOOR: usize = 1;
@@ -110,11 +111,12 @@ const FOREIGN_SLOPE: usize = 24;
 const TWO_GROUPS: usize = 25;
 const VI_PAIR: usize = 26;
 const VI_PAIR_MAX: usize = 27;
-const QUICK_MARGIN: usize = 28;
-const SLIP_REGIONAL: usize = 29;
-const FOREIGN_INITIAL: usize = 30;
-const QUICK_USE: usize = 31;
-const UNSURE_WITHIN: usize = 32;
+const SLIP_REGIONAL: usize = 28;
+const FOREIGN_INITIAL: usize = 29;
+const UNSURE_WITHIN: usize = 30;
+const UNMARKED_COMMON: usize = 31;
+const RESOLVE_OVER: usize = 32;
+const CAPS_FLOOR: usize = 33;
 
 fn param(i: usize) -> f32 {
     PARAMS[i].load(Ordering::Relaxed) as f32 / 100.0
@@ -325,7 +327,20 @@ fn unusual_order(raw: &str, shown: &[char], style: &Style) -> f32 {
     if late == Some(true) {
         cost += param(EN_LATE) * style.late_hat_weight();
     }
+    // a tone key, a letter or more, then another tone key that replaced it: no one types "víu"
+    // as v-i-r-u-s, "rể" as r-e-f-e-r (right after each other it may be a tone put right: "cars")
+    if early != Some(true) && tone_replaced_later(raw) {
+        cost += param(EN_ORDER) * style.early_tone_weight();
+    }
     cost
+}
+
+/// Two different tone keys after the first vowel of `raw`, with a key or more between them.
+fn tone_replaced_later(raw: &str) -> bool {
+    let k = raw.as_bytes();
+    let Some(v) = k.iter().position(|c| b"aeiouy".contains(c)) else { return false };
+    let tones: Vec<usize> = (v + 1..k.len()).filter(|&i| b"sfrxj".contains(&k[i])).collect();
+    tones.windows(2).any(|w| w[1] > w[0] + 1 && k[w[0]] != k[w[1]])
 }
 
 /// For keys `raw` that came out `shown`: whether the tone key came before the last key, and
@@ -398,6 +413,13 @@ fn slips(raw: &[char], style: &Style) -> Vec<(usize, Vec<char>, f32)> {
             w.push(raw[i]);
             out.push((i, w, swap + param(SLIP_EARLY)));
         }
+        // and pressed twice there ("qussa" is quá: after qu the s is no tone yet, and twice
+        // anywhere else it takes itself back)
+        if i + 2 < n && raw[i] == raw[i + 1] && matches!(raw[i], 's' | 'f' | 'r' | 'x' | 'j') {
+            let mut w = raw[i + 2..].to_vec();
+            w.push(raw[i]);
+            out.push((i, w, swap + param(SLIP_EARLY) + param(SLIP_DOUBLED)));
+        }
     }
     // a key left out: a mark key (w, a tone, the second a of aa) is the usual one
     for i in 0..=n {
@@ -468,18 +490,12 @@ fn every_key_used(w: &Word, counts: &[u8; 26]) -> bool {
             n == *counts
         })
     };
-    if fits(&need) {
-        return true;
-    }
-    // Quick Telex: the first key twice for two letters (cc = ch, nn = ng)
-    if let [a, b, ..] = w.letters.as_slice() {
-        if matches!((a.base, b.base), ('c' | 'k' | 'p' | 't', 'h') | ('g', 'i') | ('n', 'g') | ('q', 'u')) && !b.horn {
-            need[at(b.base)] -= 1;
-            need[at(a.base)] += 1;
-            return fits(&need);
-        }
-    }
-    false
+    fits(&need)
+}
+
+/// Every one of the lowercase letter keys `keys` went into the word `w` (see `every_key_used`).
+pub fn keys_all_used(w: &Word, keys: &str) -> bool {
+    keys.bytes().all(|b| b.is_ascii_lowercase()) && every_key_used(w, &key_counts(&keys.chars().collect::<Vec<_>>()))
 }
 
 /// A real syllable, from the list and by the rules.
@@ -536,18 +552,6 @@ fn target_bags() -> &'static HashSet<u64> {
             }
             for c in typings {
                 out.insert(bag(&c));
-                // Quick Telex: cc = ch, gg = gi, kk = kh, nn = ng, qq = qu, pp = ph, tt = th
-                let second = match letters.as_slice() {
-                    ['c' | 'k' | 'p' | 't', 'h', ..] => 'h',
-                    ['g', 'i', ..] => 'i',
-                    ['n', 'g', ..] => 'g',
-                    ['q', 'u', ..] => 'u',
-                    _ => continue,
-                };
-                let mut q = c;
-                q[at(second)] -= 1;
-                q[at(letters[0])] += 1;
-                out.insert(bag(&q));
             }
         }
         out
@@ -600,12 +604,8 @@ fn candidates_by(raw: &[char], opts: &Options, style: &Style, before: &str, quic
             continue;
         }
         if let Some(freq) = real(&text, &o) {
-            // Quick Telex read the first key, typed twice, as two letters ("ccungx" as chúng
-            // with x for s): a shortcut few use, against a key pressed twice (cũng)
-            let key = |k: usize| if k < i { raw[k] } else { rest[k - i] };
-            let quick = o.quick_telex && i + rest.len() >= 2 && key(0) == key(1) && w.letters.get(1).is_some_and(|l| l.base != key(0));
             let e = best.entry(text).or_insert(f32::MIN);
-            *e = e.max(freq + cost + if quick { param(QUICK_USE) } else { 0.0 });
+            *e = e.max(freq + cost);
         }
     }
     // a regional spelling of a real word ("nàm" is làm, "xẽ" sẽ)
@@ -691,6 +691,16 @@ impl Fix {
 /// The fix for the lowercase keys `raw` typed after the word `before` ("" if none).
 /// `style`: this person's slips weigh as often as they make them.
 pub fn fix(raw: &[char], opts: &Options, style: &Style, before: &str) -> Fix {
+    fix_over(raw, opts, style, before, 0.0)
+}
+
+/// The same for keys typed in capitals: the fix must be commoner (by CAPS_FLOOR), as capitals
+/// are an abbreviation or a name far more often than lowercase keys are.
+pub fn fix_capitals(raw: &[char], opts: &Options, style: &Style) -> Fix {
+    fix_over(raw, opts, style, "", param(CAPS_FLOOR))
+}
+
+fn fix_over(raw: &[char], opts: &Options, style: &Style, before: &str, over: f32) -> Fix {
     // no vowel: an abbreviation ("mng", "ntn", "css"), not a slip, but for a longer one that
     // ends in a tone key ("mnhf" is mình with a slip, "khps" khó)
     let groups = vowel_groups(raw);
@@ -699,7 +709,7 @@ pub fn fix(raw: &[char], opts: &Options, style: &Style, before: &str) -> Fix {
     }
     let mut ranked = candidates(raw, opts, style, before);
     let Some((text, score)) = ranked.first().cloned() else { return Fix::None };
-    if score < floor(raw) {
+    if score < floor(raw) + over {
         return Fix::None;
     }
     let next = ranked.get(1).map(|r| r.1).unwrap_or(f32::MIN);
@@ -712,7 +722,8 @@ pub fn fix(raw: &[char], opts: &Options, style: &Style, before: &str) -> Fix {
 }
 
 /// The fix among `fixes` (from [`Fix::Unsure`]) that the next word `next` (lowercase) picks:
-/// the one it goes with ("tối" before "nay"), if that one now clearly wins.
+/// the one it goes with ("tối" before "nay"), if that one now clearly wins and the next word
+/// goes with it more than with any other of them ("vaoif chỗ" stays: vào chỗ, vài chỗ).
 pub fn resolve(fixes: &[(Vec<char>, f32)], next: &str) -> Option<Vec<char>> {
     let mut scored: Vec<(&Vec<char>, f32, f32)> = fixes
         .iter()
@@ -724,7 +735,8 @@ pub fn resolve(fixes: &[(Vec<char>, f32)], next: &str) -> Option<Vec<char>> {
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     let (text, score, lean) = *scored.first()?;
     let second = scored.get(1).map(|r| r.1).unwrap_or(f32::MIN);
-    (lean > 0.0 && score - second >= param(MARGIN)).then(|| text.clone())
+    let other = scored[1..].iter().map(|r| r.2).fold(0.0f32, f32::max);
+    (lean > 0.0 && lean - other >= param(RESOLVE_OVER) && score - second >= param(MARGIN)).then(|| text.clone())
 }
 
 /// For the benchmark and tests: every fix with its score, best first, and the score the best
@@ -733,22 +745,6 @@ pub fn resolve(fixes: &[(Vec<char>, f32)], next: &str) -> Option<Vec<char>> {
 pub fn ranked(raw: &str, before: &str, opts: &Options) -> (Vec<(String, f32)>, f32) {
     let raw: Vec<char> = raw.chars().collect();
     (candidates(&raw, opts, &Style::default(), before).into_iter().map(|(t, s)| (t.into_iter().collect(), s)).collect(), floor(&raw))
-}
-
-/// Quick Telex made `shown` (lowercase) of the keys `raw`, whose first key is doubled ("ccos" is
-/// chó, "ccar" chả): the word without the doubled key (có, cả), if it is so much commoner, by
-/// itself or after the word `before`, that a key pressed twice is far the likelier story.
-pub fn doubled_first_key(raw: &[char], shown: &[char], opts: &Options, before: &str) -> Option<Vec<char>> {
-    let o = compose_opts(opts);
-    let w = type_on(Word::default(), &raw[1..], &o)?;
-    if !every_key_used(&w, &key_counts(&raw[1..])) {
-        return None;
-    }
-    let text = finished(&w, &o);
-    let lean = |t: &[char]| if before.is_empty() { 0.0 } else { pair_lean_vi(before, &t.iter().collect::<String>()) };
-    let plain = real(&text, &o)? + lean(&text);
-    let quick = vietnamese_score(shown, &o)? + lean(shown);
-    (plain - quick >= param(QUICK_MARGIN)).then_some(text)
 }
 
 /// What the word before adds to a fix that goes with it ("tối nay", not "tôi nay").
@@ -1032,6 +1028,62 @@ pub fn regional_pair(a: &str, b: &str, second: bool) -> Option<(u32, String)> {
         [best, next, ..] if best.0 < 4 * next.0 => None,
         [best, ..] => Some(best.clone()),
     }
+}
+
+/// The common syllables that the keys `bare` are without their marks ("gio": giờ, gió, giỏ;
+/// "dang": đang, dáng), written as `canon` does.
+fn marked(bare: &str) -> &'static [String] {
+    static S: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+    let index = S.get_or_init(|| {
+        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        for (k, e) in lists() {
+            if e.target.is_none_or(|f| f < param(UNMARKED_COMMON)) {
+                continue;
+            }
+            // the letters without their marks; the tone key at the end of `k` goes
+            let letters: String = k
+                .chars()
+                .filter_map(|c| match c {
+                    'â' | 'ă' => Some('a'),
+                    'ê' => Some('e'),
+                    'ô' | 'ơ' => Some('o'),
+                    'ư' => Some('u'),
+                    'đ' => Some('d'),
+                    c if c.is_ascii_lowercase() => Some(c),
+                    _ => None,
+                })
+                .collect();
+            // (no syllable ends in the letter s, f, r, x or j)
+            let toned = letters.len() > 1 && letters.ends_with(['s', 'f', 'r', 'x', 'j']);
+            let bare = if toned { &letters[..letters.len() - 1] } else { &letters[..] };
+            if bare != k {
+                out.entry(bare.to_string()).or_default().push(k.clone());
+            }
+        }
+        out
+    });
+    index.get(bare).map_or(&[], |v| v.as_slice())
+}
+
+/// The word `typed` (lowercase), which regional spelling would change to `target` by the word
+/// `other` next to it (after it if `typed_first`), has no marks and is as likely a commoner
+/// word with its marks left out: one that goes with `other` at least as well as `target` does
+/// ("gio tôi" is giờ tôi as much as do tôi; "dang có" is đang có, no giang có), or is so much
+/// commoner that it wins all the same, scored as autocorrect scores a fix ("bên da": đã, no
+/// gia). Without `other` (a slip found in no text: "dau" for rau), any common word with marks
+/// will do (đâu, đầu, đau).
+pub fn unmarked_rather(typed: &str, target: &str, other: &str, typed_first: bool) -> bool {
+    if !typed.is_ascii() {
+        return false;
+    }
+    if other.is_empty() {
+        return !marked(typed).is_empty();
+    }
+    let Some(other) = canon(&other.chars().collect::<Vec<_>>()) else { return false };
+    let fit = |w: &str| if typed_first { pair_in(VI_PAIRS, w, &other) } else { pair_in(VI_PAIRS, &other, w) };
+    let score = |w: &str| lists().get(w).and_then(|e| e.target).unwrap_or(-3.0) + param(VI_PAIR) * fit(w).min(param(VI_PAIR_MAX));
+    let Some(target) = canon(&target.chars().collect::<Vec<_>>()) else { return false };
+    marked(typed).iter().any(|v| fit(v) >= fit(&target) || score(v) >= score(&target))
 }
 
 #[cfg(test)]

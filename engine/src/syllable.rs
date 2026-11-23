@@ -382,7 +382,9 @@ pub fn check(letters: &[Letter], tone: Tone, rules: Rules, how: Check) -> bool {
     }
     if parts.vowel_end == parts.vowel_start {
         // no vowel yet ("ng", "qu"): fine while typing, but nothing can carry a tone
-        return how != Check::Final && tone == Tone::None;
+        // ("qus": the tone waits for the vowel after qu, as "gis" does for giá: "qusa" is quá)
+        let qu = letters.len() == 2 && letters[0].base == 'q' && letters[1].base == 'u' && !letters[1].horn;
+        return how != Check::Final && (tone == Tone::None || (qu && how == Check::Loose));
     }
     let rhyme: String = letters[parts.vowel_start..].iter().map(|l| l.bare()).collect();
     let (prefix, loose) = match how {

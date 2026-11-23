@@ -22,7 +22,6 @@ pub struct OTOptions {
     pub method: u8,
     pub spell_check: u8,
     pub modern_tone: u8,
-    pub quick_telex: u8,
     pub restore_invalid: u8,
     pub allow_zfwj: u8,
     pub upper_first: u8,
@@ -63,7 +62,6 @@ impl From<OTOptions> for Options {
             },
             spell_check: o.spell_check != 0,
             modern_tone: o.modern_tone != 0,
-            quick_telex: o.quick_telex != 0,
             restore_invalid: o.restore_invalid != 0,
             allow_zfwj: o.allow_zfwj != 0,
             upper_first: o.upper_first != 0,
@@ -174,6 +172,30 @@ pub unsafe extern "C" fn ot_engine_key(
     if r.text.len() > OT_MAX_TEXT {
         // never happens with real words; give up on this word rather than send half of it
         e.reset();
+        return;
+    }
+    out.action = match r.action {
+        Action::Pass => 0,
+        Action::Replace => 1,
+        Action::ReplaceThenKey => 2,
+    };
+    out.backspaces = r.backspaces as u16;
+    out.len = r.text.len() as u16;
+    for (i, ch) in r.text.iter().enumerate() {
+        out.text[i] = *ch as u32;
+    }
+}
+
+/// The text is about to be left (a click, ⌘↩): make a fix still waiting for the end of the
+/// sentence now. `out` is a Replace, or Pass when there is none.
+/// # Safety
+/// `engine` from `ot_engine_new`; `out` a valid pointer.
+#[no_mangle]
+pub unsafe extern "C" fn ot_engine_flush(engine: *mut Engine, out: *mut OTResult) {
+    let (Some(e), Some(out)) = (engine.as_mut(), out.as_mut()) else { return };
+    *out = OTResult::default();
+    let r = e.flush();
+    if r.text.len() > OT_MAX_TEXT {
         return;
     }
     out.action = match r.action {

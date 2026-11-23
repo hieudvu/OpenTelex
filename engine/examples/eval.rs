@@ -13,7 +13,7 @@
 //!
 //! tests/eval.rs runs the same and fails when a number gets worse than its floor.
 //! `--show KIND` (extra, doubled, missing, swap, neighbour, tone, mark-missing, mark-extra,
-//! wrong, clean, foreign, slow) lists the cases behind a number.
+//! tone-doubled, caps, wrong, clean, foreign, regional, unmarked, slow) lists the cases behind a number.
 use opentelex_engine::{correct, syllable, type_keys, Engine, Options};
 
 extern "C" {
@@ -33,6 +33,9 @@ impl Instant {
 }
 
 pub const KINDS: [&str; 8] = ["extra", "doubled", "missing", "swap", "neighbour", "tone", "mark-missing", "mark-extra"];
+/// Reported after "all", not part of it: a tone key typed early and twice ("qussa" for quá),
+/// and the slips above typed in capitals (all of them, or Shift let go a key or two early).
+pub const MORE_KINDS: [&str; 2] = ["tone-doubled", "caps"];
 
 /// The app's defaults (macos/OpenTelex/App/Defaults.swift).
 pub fn app_options() -> Options {
@@ -175,14 +178,31 @@ fn slip(keys: &str, kind: &str, rng: &mut Rng) -> Option<String> {
             let t = out.pop()?;
             out.insert(1 + rng.below(n - 2), t);
         }
+        "tone-doubled" => {
+            // the tone key early, after the first vowel or (as after "qu", "gi") before the
+            // last one, and pressed twice there
+            if !is_tone(*k.last()?) || n < 3 {
+                return None;
+            }
+            let t = out.pop()?;
+            let first = out.iter().position(|c| "aeiouyw".contains(*c))?;
+            let at = first + 1 + rng.below(n - 1 - first);
+            if at >= out.len() {
+                return None;
+            }
+            out.insert(at, t);
+            out.insert(at, t);
+        }
         "mark-missing" => {
             out.remove(*marks.get(rng.below(marks.len()))?);
         }
         "mark-extra" => {
             // w, the doubled key or the tone key once more ("dduwowwcj", "ddduowcj", "khooong")
             let i = *marks.get(rng.below(marks.len()))?;
-            if is_tone(k[i]) {
-                return None; // a doubled tone key takes the tone back on purpose
+            if is_tone(k[i]) || i == n - 1 {
+                // a doubled tone key takes the tone back on purpose, and so does any mark key
+                // typed once more at the end of the word ("tooo" is too, "nhuww" nhuw)
+                return None;
             }
             out.insert(i, k[i]);
         }
@@ -275,9 +295,44 @@ impl Slips {
     }
 }
 
+/// One word of a sentence typed as another spelling.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Swaps {
+    /// came out as meant
+    pub fixed: usize,
+    /// stayed as typed
+    pub left: usize,
+    /// became a third word
+    pub wrong: usize,
+    /// of the wrong ones, those that regional spelling made (it stays as typed with it off)
+    pub by_regional: usize,
+    /// other words of the sentence that changed
+    pub collateral: usize,
+}
+
+/// `word` without tone and marks, as keys ("giờ": gio, "đang": dang).
+fn bare(word: &str) -> Option<String> {
+    word.chars()
+        .map(|ch| {
+            let (b, _) = syllable::split_tone(ch)?;
+            Some(match b {
+                'â' | 'ă' => 'a',
+                'ê' => 'e',
+                'ô' | 'ơ' => 'o',
+                'ư' => 'u',
+                'đ' => 'd',
+                c if c.is_ascii_lowercase() => c,
+                _ => return None,
+            })
+        })
+        .collect()
+}
+
 #[derive(Default, Debug)]
 pub struct Report {
     pub slips: Vec<(&'static str, Slips)>,
+    /// the kinds of `MORE_KINDS`
+    pub more: Vec<(&'static str, Slips)>,
     /// (words wrong, words) for clean Vietnamese, names; (lines wrong, lines) for English, code
     pub clean: (usize, usize),
     pub names: (usize, usize),
@@ -286,6 +341,12 @@ pub struct Report {
     /// (words autocorrect changed, words) for tests/eval/foreign.txt and for $EVAL_WORDS
     pub foreign: (usize, usize),
     pub words: (usize, usize),
+    /// regional spelling: a word typed with the other initial (n/l, s/x, tr/ch, d/gi/r)
+    pub regional: Swaps,
+    /// a word typed without any of its marks ("gio" for giờ, "dang" for đang)
+    pub unmarked: Swaps,
+    /// (clean words that regional spelling changed into something not meant, words)
+    pub regional_clean: (usize, usize),
     /// microseconds per word end: mean over the slipped sentences, and the slowest single word
     pub us_mean: f64,
     pub us_max: f64,
@@ -310,7 +371,7 @@ impl Report {
 pub fn run(show: Option<&str>) -> Report {
     let o = app_options();
     let plain = Options { autocorrect: false, ..o };
-    let telex_only = Options { autocorrect: false, keep_english: false, restore_invalid: false, learn: false, regional: false, quick_telex: false, upper_first: false, ..o };
+    let telex_only = Options { autocorrect: false, keep_english: false, restore_invalid: false, learn: false, regional: false, upper_first: false, ..o };
     let mut report = Report::default();
     let shown = |kind: &str| show == Some(kind);
 
@@ -370,11 +431,64 @@ pub fn run(show: Option<&str>) -> Report {
         }
     }
 
+    // regional spelling: every word with its other initials, and every word without its marks
+    let no_regional = Options { regional: false, ..o };
+    for line in lines("vi.txt") {
+        let toks = tokens(&line);
+        let clean = type_sentence(&toks, Style::ToneLast, None, o);
+        let clean_off = type_sentence(&toks, Style::ToneLast, None, no_regional);
+        for (i, t) in toks.iter().enumerate() {
+            report.regional_clean.1 += 1;
+            if clean.len() != toks.len() || (clean.get(i) != clean_off.get(i) && clean[i] != t.word) {
+                report.regional_clean.0 += 1;
+                if shown("regional") {
+                    println!("regional\tclean\t{}\t{:?}", t.word, clean.get(i));
+                }
+            }
+        }
+        for (at, t) in toks.iter().enumerate() {
+            if t.word.chars().any(|c| !c.is_lowercase()) || syllable::split_tone(t.word.chars().next().unwrap()).is_none() || (t.word.is_ascii() && correct::is_english(&t.word)) {
+                continue;
+            }
+            let mut cases: Vec<(bool, String)> = correct::regional_variants(&t.word).into_iter().filter_map(|v| keys_for(&v, Style::ToneLast)).map(|k| (true, k)).collect();
+            if !t.word.is_ascii() {
+                cases.extend(bare(&t.word).map(|k| (false, k)));
+            }
+            for (swap, k) in cases {
+                let got = type_sentence(&toks, Style::ToneLast, Some((at, &k)), o);
+                let off = type_sentence(&toks, Style::ToneLast, Some((at, &k)), no_regional);
+                // as it comes out with neither autocorrect nor regional spelling
+                let without = type_sentence(&toks, Style::ToneLast, Some((at, &k)), Options { regional: false, ..plain });
+                let c = if swap { &mut report.regional } else { &mut report.unmarked };
+                let same_len = got.len() == toks.len();
+                let outcome = if same_len && canon(&got[at]) == canon(&t.word) {
+                    c.fixed += 1;
+                    "fixed"
+                } else if same_len && without.get(at) == Some(&got[at]) {
+                    c.left += 1;
+                    "left"
+                } else {
+                    c.wrong += 1;
+                    if off.get(at) != got.get(at) {
+                        c.by_regional += 1;
+                    }
+                    "wrong"
+                };
+                let hit = if same_len { (0..toks.len()).filter(|&i| i != at && clean.get(i) == Some(&toks[i].word) && got[i] != toks[i].word).count() } else { 1 };
+                c.collateral += hit;
+                let kind = if swap { "regional" } else { "unmarked" };
+                if shown(kind) && (outcome != "left" || hit > 0) || shown("wrong") && (outcome == "wrong" || hit > 0) {
+                    println!("{kind}\t{outcome}\t{k}\t{}\tmeant {}\t{}", got.get(at).map_or("?", |g| g.as_str()), t.word, got.join(" "));
+                }
+            }
+        }
+    }
+
     // slips: every Vietnamese word of every sentence, two draws per kind
     let mut rng = Rng(0x2545F4914F6CDD1D);
     let mut timed: Vec<(String, f64)> = Vec::new();
     let (mut total_time, mut total_words) = (0.0, 0usize);
-    for kind in KINDS {
+    for kind in KINDS.into_iter().chain(MORE_KINDS) {
         let mut s = Slips::default();
         for line in lines("vi.txt") {
             let toks = tokens(&line);
@@ -389,17 +503,23 @@ pub fn run(show: Option<&str>) -> Report {
                 }
                 let mut tried: Vec<String> = Vec::new();
                 for _ in 0..2 {
-                    let Some(k) = slip(&keys, kind, &mut rng) else { continue };
-                    if tried.contains(&k) {
+                    let base = if kind == "caps" { KINDS[rng.below(KINDS.len())] } else { kind };
+                    let Some(mut k) = slip(&keys, base, &mut rng) else { continue };
+                    // what Telex alone makes of the keys: the word meant (no slip), a real word, or not
+                    let telex = type_keys(&mut Engine::new(telex_only), &k);
+                    let real = correct::known_syllable(&telex.chars().collect::<Vec<_>>()) || correct::is_english(&k);
+                    let mut meant = t.word.clone();
+                    if kind == "caps" {
+                        // in capitals, the last key or two in lowercase one time in three each
+                        let lower = rng.below(3).min(k.len().saturating_sub(2));
+                        k = k[..k.len() - lower].to_uppercase() + &k[k.len() - lower..];
+                        meant = meant.to_uppercase();
+                    }
+                    if tried.contains(&k) || canon(&telex) == canon(&t.word) {
                         continue;
                     }
                     tried.push(k.clone());
-                    // what Telex alone makes of the keys: the word meant (no slip), a real word, or not
-                    let telex = type_keys(&mut Engine::new(telex_only), &k);
-                    if canon(&telex) == canon(&t.word) {
-                        continue;
-                    }
-                    let real = correct::known_syllable(&telex.chars().collect::<Vec<_>>()) || correct::is_english(&k);
+                    let t = &Token { word: meant, tail: String::new() };
                     let start = Instant::now();
                     let got = type_sentence(&toks, Style::ToneLast, Some((at, &k)), o);
                     total_time += start.elapsed_us();
@@ -438,7 +558,7 @@ pub fn run(show: Option<&str>) -> Report {
                     let mut hit = 0;
                     if same_len {
                         for i in (0..toks.len()).filter(|&i| i != at) {
-                            if clean.get(i) == Some(&toks[i].word) && got[i] != toks[i].word {
+                            if clean.get(i) == Some(&toks[i].word) && got[i] != toks[i].word && !(kind == "caps" && i == at + 1) {
                                 hit += 1;
                             }
                         }
@@ -453,7 +573,11 @@ pub fn run(show: Option<&str>) -> Report {
                 }
             }
         }
-        report.slips.push((kind, s));
+        if MORE_KINDS.contains(&kind) {
+            report.more.push((kind, s));
+        } else {
+            report.slips.push((kind, s));
+        }
     }
     report.us_mean = total_time / total_words.max(1) as f64;
     // the slowest word end: a tenth of the slipped words, each alone (the clock ticks in
@@ -486,7 +610,14 @@ pub fn print(r: &Report) {
         row(k, s);
     }
     row("all", &r.total());
+    for (k, s) in &r.more {
+        row(k, s);
+    }
     let pct = |c: (usize, usize)| format!("{}/{} wrong ({:.2}% right)", c.0, c.1, 100.0 * (c.1 - c.0) as f64 / c.1.max(1) as f64);
+    let swaps = |s: &Swaps| format!("{} fixed, {} left, {} wrong ({} by regional spelling), {} other words changed", s.fixed, s.left, s.wrong, s.by_regional, s.collateral);
+    println!("regional spelling swaps {}; precision {:.1}%", swaps(&r.regional), 100.0 * r.regional.fixed as f64 / (r.regional.fixed + r.regional.wrong).max(1) as f64);
+    println!("words without marks     {}", swaps(&r.unmarked));
+    println!("clean words changed by regional spelling {}/{}", r.regional_clean.0, r.regional_clean.1);
     println!("clean Vietnamese words  {}", pct(r.clean));
     println!("names in sentences      {}", pct(r.names));
     println!("English lines           {}", pct(r.english));

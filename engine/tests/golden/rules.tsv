@@ -1,6 +1,6 @@
 # Behaviour cases: options<TAB>keys<TAB>expected text
-# keys: '<' backspace, '|' mouse click, '\n' not used; uppercase = shift.
-# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, quicktelex, upper, zfwj, regional,
+# keys: '<' backspace, '|' mouse click, the two characters \n = Enter; uppercase = shift.
+# options: comma list of telex|simple1|simple2, nospell, oldtone, restore, upper, zfwj, regional,
 #   ac (autocorrect), en (keep English) ("-" = Simple Telex 1 without ac/en; "defaults" = the app's defaults, ac and en on)
 -	vieejt	việt
 -	vieetj	việt
@@ -76,8 +76,6 @@ nospell	giaacs	giấc
 restore	tesst 	test 
 restore	vieejt 	việt 
 restore	Zooom 	Zooom 
-quicktelex	ccos	chó
-quicktelex	nnay	ngay
 upper	xin chaof. ban	xin chào. Ban
 zfwj	zoo	zô
 -	zoo	zoo
@@ -92,10 +90,8 @@ restore	Lenin 	Lenin
 restore	aw 	aw 
 nospell	eeke	êke
 nospell	saambanh	sâmbanh
-quicktelex	cotton 	cotton 
-quicktelex	hippy 	hippy 
-quicktelex	ttoans 	thoán 
-quicktelex	kkoong 	không 
+defaults	cotton 	cotton 
+defaults	hippy 	hippy 
 # autocorrect: one slip away from a common syllable, fixed at the space (src/correct.rs)
 defaults	nguwowf 	người 
 defaults	Nguwowf 	Người 
@@ -187,7 +183,7 @@ defaults	{Toi di }x	Toi di x
 # regional spelling (n/l, s/x, tr/ch, d/gi/r; tests/gen_regional.py): fixed by the word next to it
 defaults,regional	namf vieecj 	làm việc 
 defaults,regional	xinh vieen 	sinh viên 
-defaults,regional	chung thuwcj 	trung thực 
+defaults,regional	trung thuwcj 	trung thực 
 defaults,regional	dif vaayj 	gì vậy 
 defaults,regional	daats nhieeuf 	rất nhiều 
 defaults,regional	mieenf lam, 	miền nam, 
@@ -266,9 +262,21 @@ defaults	llamf 	làm
 defaults	Treeen 	Trên 
 defaults	ttreen <<	ttreen
 defaults	khooong <<	khoong
-# a tone key typed twice takes the tone back on purpose: left as typed
-defaults	lamff 	lamff 
-defaults	hocjj 	hocjj 
+# a tone key typed twice takes the tone back on purpose: left as it shows, the keys are not
+# put back at the word end (UXX shows UX and stays UX)
+defaults	lamff 	lamf 
+defaults	hocjj 	hocj 
+defaults	UXX 	UX 
+defaults	gox UXX 	gõ UX 
+defaults	UXXX 	UXX 
+defaults	UXX, 	UX, 
+# the undoing key keeps the case it was typed in
+defaults	uXX 	uX 
+defaults	Ass	As
+defaults	HoaFF	HoaF
+# but keys that are an English word were meant
+defaults	off 	off 
+defaults	issue 	issue 
 # f, j, z never start a Vietnamese word; short keys need a common fix
 defaults	fanh 	fanh 
 defaults	fos 	fos 
@@ -286,14 +294,14 @@ defaults	good 	good
 defaults	free 	free 
 defaults	book 	book 
 defaults	keep 	keep 
-# Quick Telex (on by default): only the first key doubled; English words with doubled letters stay
-quicktelex	ann 	ann 
-quicktelex	tennis 	tennis 
-quicktelex	accept 	accept 
-quicktelex	dinner 	dinner 
-defaults	kkoong 	không 
+# English words with doubled letters stay; a doubled first key is a key pressed twice (no Quick Telex)
+defaults	ann 	ann 
+defaults	tennis 	tennis 
+defaults	accept 	accept 
+defaults	dinner 	dinner 
+defaults	kkoong 	kkoong 
 defaults	ttoans 	toán 
-defaults	nnay 	ngay 
+defaults	nnay 	nay 
 defaults	ccos 	có 
 defaults	ppheps 	phép 
 defaults	ann 	ann 
@@ -318,9 +326,7 @@ defaults	will 	will
 defaults	see 	see 
 defaults	too 	too 
 defaults	off 	off 
-# Backspace twice after a word Quick Telex changed gives the keys typed; twice that keeps them
-defaults	kkoong <<	kkoong
-defaults	kkoong <<, kkoong <<, kkoong 	kkoong, kkoong, kkoong 
+# Backspace twice after a fix gives the keys typed
 defaults	ttreen <<	ttreen
 # z, f, w, j allowed (on by default): English words with them stay; f/j gibberish is not "fixed"
 defaults	for 	for 
@@ -388,14 +394,13 @@ defaults	tooid test 	tooid test
 defaults	tooid nay <<	tooid nay
 defaults	tooid nay << 	tooid nay 
 defaults	tooid nay << tooid nay << tooid nay 	tooid nay tooid nay tooid nay 
-# Quick Telex doubled the first key into a far rarer word: a key pressed twice; Backspace twice
-# gives the Quick Telex word, and twice that keeps it
+# the first key pressed twice: a slip; Backspace twice gives the keys, and twice that keeps them
 defaults	ccos 	có 
 defaults	ccar nhaf 	cả nhà 
-defaults	ccos <<	chó
-defaults	ccos << ccos << ccos 	chó chó chó 
-defaults	nnafy 	ngày 
-defaults	ttooi 	thôi 
+defaults	ccos <<	ccos
+defaults	ccos << ccos << ccos 	ccos ccos ccos 
+defaults	nnafy 	này 
+defaults	ttooi 	tôi 
 defaults	ccho 	cho 
 defaults	tthif 	thì 
 defaults	kkhi 	khi 
@@ -414,8 +419,9 @@ defaults	duoc 	duoc
 defaults	nguoi 	nguoi 
 defaults	hieu 	hieu 
 defaults	khach 	khach 
-defaults	nhaaa 	nhaaa 
-defaults	ddiii 	ddiii 
+defaults	nhaaa 	nhaa 
+# (was ddiii: a real word with its last letter held down is chat, and Vietnamese must not come out as raw keys)
+defaults	ddiii 	điii 
 # not slips: names, code, words of other languages
 defaults	const 	const 
 defaults	tmux 	tmux 
@@ -448,3 +454,411 @@ defaults,regional	namf 	làm
 defaults	dungf Rust nhes 	dùng Rust nhé 
 defaults	hocj Swift vaf Rust 	học Swift và Rust 
 defaults	rust tieenf 	rút tiền 
+# shorthand stays as typed (no Quick Telex, no autocorrect): alone, in a sentence, before , and .
+defaults	ko 	ko 
+defaults	k 	k 
+defaults	dc 	dc 
+defaults	vs 	vs 
+defaults	j 	j 
+defaults	ntn 	ntn 
+defaults	bt 	bt 
+defaults	nx 	nx 
+defaults	mn 	mn 
+defaults	ae 	ae 
+defaults	ok 	ok 
+defaults	oke 	oke 
+defaults	hc 	hc 
+defaults	cx 	cx 
+defaults	nma 	nma 
+defaults	ng 	ng 
+defaults	ns 	ns 
+defaults	tks 	tks 
+defaults	thx 	thx 
+defaults	z 	z 
+defaults	vl 	vl 
+defaults	hs 	hs 
+defaults	tooi ko, 	tôi ko, 
+defaults	tooi k, 	tôi k, 
+defaults	tooi dc, 	tôi dc, 
+defaults	tooi vs, 	tôi vs, 
+defaults	tooi j, 	tôi j, 
+defaults	tooi ntn, 	tôi ntn, 
+defaults	tooi bt, 	tôi bt, 
+defaults	tooi nx, 	tôi nx, 
+defaults	tooi mn, 	tôi mn, 
+defaults	tooi ae, 	tôi ae, 
+defaults	tooi ok, 	tôi ok, 
+defaults	tooi oke, 	tôi oke, 
+defaults	tooi hc, 	tôi hc, 
+defaults	tooi cx, 	tôi cx, 
+defaults	tooi nma, 	tôi nma, 
+defaults	tooi ng, 	tôi ng, 
+defaults	tooi ns, 	tôi ns, 
+defaults	tooi tks, 	tôi tks, 
+defaults	tooi thx, 	tôi thx, 
+defaults	tooi z, 	tôi z, 
+defaults	tooi vl, 	tôi vl, 
+defaults	tooi hs, 	tôi hs, 
+defaults	ddc 	đc 
+defaults	tooi ddc, 	tôi đc, 
+defaults	ddk 	đk 
+defaults	ddt 	đt 
+defaults	DDR 	DDR 
+defaults	DDC 	DDC 
+defaults	tooi ko bt 	tôi ko bt 
+defaults	ae ddi ddaau ddaays 	ae đi đâu đấy 
+defaults	lamf j vaayj 	làm j vậy 
+defaults	mn owi 	mn ơi 
+defaults	ko ddc 	ko đc 
+defaults	cx ddc 	cx đc 
+defaults	hc vs ae 	hc vs ae 
+defaults	ttreen 	trên 
+# regional spelling: a word typed without marks is as likely a commoner word with its marks left
+# out (giờ, đang, đâu, chứng, làm): left as typed unless the regional word clearly fits better
+defaults,regional	gio tooi 	gio tôi 
+defaults,regional	gio anh 	gio anh 
+defaults,regional	dang cos 	dang có 
+defaults,regional	dang ddax 	dang đã 
+defaults,regional	owr dau vaayj 	ở dau vậy 
+defaults,regional	thowif tieets xau 	thời tiết xau 
+defaults,regional	hai been da thoongs nhaats 	hai bên da thống nhất 
+defaults,regional	chung thuwcj 	chung thực 
+defaults,regional	lam vieecj 	lam việc 
+defaults,regional	chi thuwcs 	chi thức 
+defaults,regional	dung ddoongj 	dung động 
+defaults,regional	chao laij 	chao lại 
+defaults,regional	chao ddooir 	trao đổi 
+defaults,regional	chao giair 	trao giải 
+defaults,regional	xinh vieen 	sinh viên 
+defaults,regional	mieenf lam, 	miền nam, 
+defaults,regional	namf vieecj 	làm việc 
+defaults,regional	daats nhieeuf 	rất nhiều 
+# capitals: a slip in a word all in capitals (Shift let go a key or two early counts) is fixed in capitals;
+# a tone key typed early and twice ("qussa") is a slip when letters follow and what is left is no word
+defaults	QUSSa 	QUÁ 
+defaults	QUSSA 	QUÁ 
+defaults	QUSSA, 	QUÁ, 
+defaults	Qussa 	Quá 
+defaults	qussa 	quá 
+defaults	NGUWOWF 	NGƯỜI 
+defaults	NGUOIWF 	NGƯỜI 
+defaults	KHOOGN 	KHÔNG 
+defaults	DDUOWCJJ 	ĐƯỢC 
+defaults	VIEETJ NAM 	VIỆT NAM 
+defaults	Hoom nay QUSSA 	Hôm nay QUÁ 
+defaults	mussoon 	muốn 
+defaults	lffa 	là 
+defaults	nguwowf 	người 
+# not slips: a tone taken back on purpose, English, abbreviations and names in capitals
+# (was QUsa: a tone key right after qu now waits for the vowel, as after gi: qusa is quá)
+defaults	QUsa 	QUá 
+defaults	hoaff 	hoaf 
+defaults	tesst 	test 
+defaults	issue 	issue 
+defaults	off 	off 
+defaults	carr 	car 
+defaults	jazz 	jazz 
+defaults	lasso 	lasso 
+defaults	passport 	passport 
+defaults	messi 	messi 
+defaults	hassan 	hassan 
+defaults	essay 	essay 
+defaults	sorry 	sorry 
+defaults	kiss 	kiss 
+defaults	boss 	boss 
+defaults	API 	API 
+defaults	CORS 	CORS 
+defaults	UX 	UX 
+defaults	DDR 	DDR 
+defaults	PR 	PR 
+defaults	CEO 	CEO 
+defaults	HTTP 	HTTP 
+defaults	HTTPS 	HTTPS 
+defaults	JSON 	JSON 
+defaults	TODO 	TODO 
+defaults	OK 	OK 
+defaults	HTML 	HTML 
+defaults	REST 	REST 
+defaults	CRUD 	CRUD 
+defaults	SQL 	SQL 
+defaults	AWS 	AWS 
+defaults	GPU 	GPU 
+defaults	NASA 	NASA 
+defaults	UNESCO 	UNESCO 
+defaults	ASEAN 	ASEAN 
+defaults	WIFI 	WIFI 
+defaults	USB 	USB 
+defaults	VNPT 	VNPT 
+defaults	FPT 	FPT 
+defaults	TPHCM 	TPHCM 
+defaults	ROAS 	ROAS 
+defaults	COVID 	COVID 
+defaults	ASAP 	ASAP 
+defaults	IELTS 	IELTS 
+defaults	TOEIC 	TOEIC 
+defaults	HDMI 	HDMI 
+defaults	MACOS 	MACOS 
+defaults	KPI 	KPI 
+defaults	VIP 	VIP 
+defaults	RAM 	RAM 
+defaults	BHXH 	BHXH 
+defaults	UBND 	UBND 
+defaults	TTL 	TTL 
+defaults	anh HIEEUS 	anh HIẾU 
+defaults	anh Nguwowf 	anh Nguờ 
+defaults	TOOID NAY 	TOOID NAY 
+# identifiers keep a doubled letter: the two s of "useState" are no doubled key, and a long word or one stuck to code was not undone by hand (uxx, varr, tesst still are)
+defaults	useState 	useState 
+defaults	useSelector 	useSelector 
+defaults	isSuccess 	isSuccess 
+defaults	asString 	asString 
+defaults	busService 	busService 
+defaults	errorMessage 	errorMessage 
+defaults	ErrorCode 	ErrorCode 
+defaults	IssueTracker 	IssueTracker 
+defaults	offsetX 	offsetX 
+defaults	arr[i] = arr[i+1] 	arr[i] = arr[i+1] 
+defaults	arr.length 	arr.length 
+defaults	curr_id 	curr_id 
+defaults	self.assertEqual 	self.assertEqual 
+defaults	terraform 	terraform 
+defaults	offboard 	offboard 
+defaults	isset 	isset 
+defaults	errno 	errno 
+defaults	sessionid 	sessionid 
+defaults	woocommerce 	woocommerce 
+defaults	asus 	asus 
+defaults	if err != nil 	if err != nil 
+defaults	uxx 	ux 
+defaults	uXX 	uX 
+defaults	UXX 	UX 
+defaults	UXX/UI 	UX/UI 
+defaults	varr 	var 
+defaults	docss 	docs 
+defaults	tesst 	test 
+defaults	corrs 	cors 
+# a mark taken back by typing its key again stays taken back: autocorrect must not put it on again (letters after it that make no English word are still a held key: toooi, khooong)
+defaults	tooo 	too 
+defaults	cais loww 	cái low 
+defaults	didd 	did 
+defaults	dadd 	dad 
+defaults	seee 	see 
+defaults	Leee 	Lee 
+defaults	mooon 	moon 
+defaults	beeen 	been 
+defaults	owwn 	own 
+defaults	COOO 	COO 
+defaults	TOOO 	TOO 
+defaults	COWW 	COW 
+defaults	tuww 	tuw 
+defaults	uww 	uw 
+defaults	nhuww 	nhuw 
+defaults	dddos 	ddos 
+defaults	toooi 	tôi 
+defaults	khooong 	không 
+defaults	treeen 	trên 
+defaults	roooif 	rồi 
+defaults	ddduowcj 	được 
+defaults	cooos 	cố 
+# rare entries of the English list (ddd, eee, ooo, ww, barr, lass) are no reason to put the keys back after a mark was undone by hand; "ass" is how "as" is typed; common words still come back (off, issue, miss)
+defaults	ddd/mm/yyyy 	dd/mm/yyyy 
+defaults	ddd 	dd 
+defaults	ooo 	oo 
+defaults	eee 	ee 
+defaults	DDD 	DD 
+defaults	ass 	as 
+defaults	ASS 	AS 
+defaults	barr 	bar 
+defaults	diss 	dis 
+defaults	lass 	las 
+defaults	off 	off 
+defaults	issue 	issue 
+defaults	miss 	miss 
+defaults	pass 	pass 
+defaults	boss 	boss 
+defaults	loss 	loss 
+defaults	lasso 	lasso 
+telex,restore,ac,en,zfwj	ww 	w 
+telex,restore,ac,en,zfwj	WW 	W 
+# tool and library names are no slips (tests/english_extra.txt), short developer words beat a rare syllable (tests/english_dev.txt)
+defaults	dungf cron job 	dùng cron job 
+defaults	setup cron chayj 	setup cron chạy 
+defaults	tokio 	tokio 
+defaults	serde 	serde 
+defaults	bufio 	bufio 
+defaults	tmux 	tmux 
+defaults	ref ddeens docs 	ref đến docs 
+defaults	tooi ddocj docs 	tôi đọc docs 
+defaults	cais res nayf 	cái res này 
+# inside a URL, an email address, a path, a --flag or backticks the keys are what was meant
+defaults	https://docs.google.com/spreadsheets/d/abc 	https://docs.google.com/spreadsheets/d/abc 
+defaults	https://github.com/rust-lang/rust 	https://github.com/rust-lang/rust 
+defaults	https://max.com/vn 	https://max.com/vn 
+defaults	https://x.com/how-to-fix-cors-error 	https://x.com/how-to-fix-cors-error 
+defaults	support@docs.rs 	support@docs.rs 
+defaults	/var/log/nginx/error.log 	/var/log/nginx/error.log 
+defaults	/usr/local/bin 	/usr/local/bin 
+defaults	cd ../var 	cd ../var 
+defaults	~/docs/max 	~/docs/max 
+defaults	www.max.vn 	www.max.vn 
+defaults	bieens `max` 	biến `max` 
+defaults	`os.path.join` 	`os.path.join` 
+defaults	kieeur `char` vaf `var` 	kiểu `char` và `var` 
+defaults	--max-old-space-size=4096 	--max-old-space-size=4096 
+defaults	ngayf/thangs/nawm 	ngày/tháng/năm 
+# an English word stuck to the next or the last one with . - _ or in brackets is a name in code, unless the Vietnamese word is far commoner
+defaults	docs.rs 	docs.rs 
+defaults	docs.python.org 	docs.python.org 
+defaults	os.path 	os.path 
+defaults	os.environ 	os.environ 
+defaults	tooi res.json 	tôi res.json 
+defaults	max-width: 100px 	max-width: 100px 
+defaults	docs: update readme 	docs: update readme 
+defaults	chore(deps): bump serde 	chore(deps): bump serde 
+defaults	fix(cors): allow origin 	fix(cors): allow origin 
+defaults	file.max 	file.max 
+defaults	max_retries 	max_retries 
+defaults	my_var = 1 	my_var = 1 
+defaults	xong roofi.cos gif 	xong rồi.có gì 
+defaults	tooi(cos) 	tôi(có) 
+defaults	Haf Nooij-Saif Gonf 	Hà Nội-Sài Gòn 
+defaults	tooi cos. max 	tôi có. Mã 
+defaults	tooi max. 	tôi mã. 
+# a word deleted whole with Backspace and typed again is a new word; an abbreviation in capitals takes a letter as typed in one go; a word undone by hand stays plain after Backspace; marks the person edited in a word are not turned into keys never typed
+defaults	ddeer minhf xem<<<test laij 	để mình test lại 
+defaults	ddax fi<<fix bug 	đã fix bug 
+defaults	cais nayf o<off roofi 	cái này off rồi 
+defaults	tooi ngoif<<<<nguwowf 	tôi người 
+defaults	ex <<<sex 	sẽ 
+defaults	vieetj <<s 	viế 
+defaults	isu<sue 	issue 
+defaults	CEO <s 	CEOs 
+defaults	CO <s 	CÓ 
+defaults	UXX <<X 	UX 
+defaults	UX <<X 	UX 
+defaults	tooo <<o 	too 
+# the sentence-start capital comes back after Backspace to where the sentence starts, and goes when the space after the full stop is deleted
+defaults	tooi. h<awn 	tôi. Ăn 
+defaults	tooi. hocj<<<awn 	tôi. Ăn 
+defaults	xin chaof. <ban 	xin chào.ban 
+defaults	xin chaof. b<ban 	xin chào. Ban 
+# a capital mid-sentence on keys that are an English word is a Vietnamese name when that word is far commoner (anh Sơn, Hồ Tây), and starts a sentence after : - ( "; the English name again when an English name follows
+defaults	anh Sown 	anh Sơn 
+defaults	chij Thais 	chị Thái 
+defaults	hoj Hoof 	họ Hồ 
+defaults	owr Hoof Taay 	ở Hồ Tây 
+defaults	ddi Thais Lan 	đi Thái Lan 
+defaults	nuwowcs Ys 	nước Ý 
+defaults	anh nois: Cos gif ddaau 	anh nói: Có gì đâu 
+defaults	- Cos roofi 	- Có rồi 
+defaults	ddi (Cos gif) 	đi (Có gì) 
+defaults	xem Sex Education 	xem Sex Education 
+defaults	xem Teen Wolf 	xem Teen Wolf 
+defaults	mua Pro Max 	mua Pro Max 
+defaults	anh Sown review giups em 	anh Sơn review giúp em 
+# an English word in capitals after a word not in capitals is an abbreviation; shouting (the word before in capitals, or the line starts with it) and far commoner Vietnamese words stay Vietnamese
+defaults	caif OS mowis 	cài OS mới 
+defaults	cais OS 	cái OS 
+defaults	file GIF 	file GIF 
+defaults	dungf MAX 	dùng MAX 
+defaults	cais URI 	cái URI 
+defaults	cais AS 	cái AS 
+defaults	cais CAR 	cái CAR 
+defaults	cais TAX 	cái TAX 
+defaults	CAIS GIF 	CÁI GÌ 
+defaults	cais GIF vaayj 	cái GÌ vậy 
+defaults	tooi COS nois 	tôi CÓ nói 
+defaults	GIF? 	GÌ? 
+# the sentence-start capital: not after the full stop of an abbreviation, and dropped when a capital is typed inside the word (iPhone, macOS)
+defaults	xin chaof. iPhone 	xin chào. iPhone 
+defaults	xin chaof. eBay 	xin chào. eBay 
+defaults	xin chaof. macOS 	xin chào. macOS 
+defaults	xin chaof. ban 	xin chào. Ban 
+defaults	vd. ban 	vd. ban 
+defaults	tp. hcm 	tp. hcm 
+defaults	ths. nguyeenx 	ths. nguyễn 
+defaults	e.g. test 	e.g. test 
+defaults	v1.2. ban nayf 	v1.2. ban này 
+defaults	nawm 2024. sau ddos 	năm 2024. Sau đó 
+defaults	uwf... khoong 	ừ... Không 
+defaults	1. mua suwax 	1. Mua sữa 
+# autocorrect also where a word ends with Enter ) " or ; but only where Vietnamese is clearly being written (after a Vietnamese word, or marks on screen): commands and code stay
+defaults	giawx\n	giữa\n
+defaults	tooi nguwowf\n	tôi người\n
+defaults	tooi khoogn\n	tôi không\n
+defaults	(nguwowf)	(người)
+defaults	"nguwowf"	"người"
+defaults	nguwowf;	người;
+defaults	nginx\n	nginx\n
+defaults	htop\n	htop\n
+defaults	git psuh\n	git psuh\n
+defaults	npm isntall\n	npm isntall\n
+defaults	git statsu\n	git statsu\n
+defaults	cargo biuld\n	cargo biuld\n
+defaults	tooi dungf htop\n	tôi dùng htop\n
+defaults	print("helo")	print("helo")
+# w once more takes the horn back also where not every vowel can have one (ưa, ưu, ươu, oă)
+defaults	muaww 	muaw 
+defaults	chuaww 	chuaw 
+defaults	suaww 	suaw 
+defaults	MUAWW 	MUAW 
+defaults	luuww 	luuw 
+defaults	ruouww 	ruouw 
+defaults	hoacww 	hoacw 
+defaults	muaw 	mưa 
+defaults	luuw 	lưu 
+defaults	huouw 	hươu 
+telex,restore,ac,en,zfwj	muaww 	muaw 
+# a w typed again later in the word (not doubled) is a slip, not an undo: the word without it
+defaults	thuwowngwf 	thường 
+defaults	muwowiwf 	mười 
+defaults	dduwowngwf 	đường 
+defaults	muwaw 	mưa 
+# a far commoner Vietnamese word before / is no path; a real word with its last letter held down stays as Telex shows it; a tone key right after qu waits for the vowel; chat shorthand
+defaults	cos/khoong 	có/không 
+defaults	boos/mej 	bố/mẹ 
+defaults	teen/tuooir 	tên/tuổi 
+defaults	toots/xaaus 	tốt/xấu 
+defaults	src/main 	src/main 
+defaults	bin/bash 	bin/bash 
+defaults	max/min 	max/min 
+defaults	and/or 	and/or 
+defaults	owiii 	ơiii 
+defaults	yeeuuu 	yêuuu 
+defaults	thooiii 	thôiii 
+defaults	roofiii 	rồiii 
+defaults	khoonggg 	khônggg 
+defaults	ddaauuu 	đâuuu 
+defaults	sorryyy 	sorryyy 
+defaults	qusa 	quá 
+defaults	qufa 	quà 
+defaults	qusan 	quán 
+defaults	qusy 	quý 
+defaults	quiz 	quiz 
+defaults	query 	query 
+defaults	buoonf quas hix 	buồn quá hix 
+defaults	ko been nayf 	ko bên này 
+defaults	mn been minhf 	mn bên mình 
+defaults	ko its ddaau 	ko ít đâu 
+# a word kept English goes back to its Vietnamese reading when the next word goes with that far more than chance (a pair of the table); any other Vietnamese word after it changes nothing
+defaults	its nhaats cungx phair test 	ít nhất cũng phải test 
+defaults	its khi bij loi 	ít khi bị loi 
+defaults	its nguwowif dungf 	ít người dùng 
+defaults	check been kia 	check bên kia 
+defaults	team been kia 	team bên kia 
+defaults	copy max nguoonf veef 	copy mã nguồn về 
+defaults	scan max vachj 	scan mã vạch 
+defaults	set max xacs nhaanj 	set mã xác nhận 
+defaults	cais test nayf 	cái test này 
+defaults	bug its nhuwng khos 	bug its nhưng khó 
+defaults	anh fix been backend truowcs 	anh fix been backend trước 
+defaults	set max size 	set max size 
+defaults	has been done 	has been done 
+defaults	its ok 	its ok 
+# more of the above: two tone keys with a letter between them are no Vietnamese typing (virus, refer); the capital is due again when the space after a full stop is typed again
+defaults	bij virus 	bị virus 
+defaults	con virus 	con virus 
+defaults	tooi refer 	tôi refer 
+defaults	tooi cars 	tôi cá 
+defaults	xin chaof. < ban 	xin chào. Ban 
+defaults	vd. < ban 	vd. ban 

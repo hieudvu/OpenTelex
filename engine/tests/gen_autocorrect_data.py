@@ -6,7 +6,8 @@ usage: gen_autocorrect_data.py VI_50K EN_50K EN_SPELL_OK
 Run it with the wordfreq package installed (pip install wordfreq; data CC BY-SA 4.0, from
 Wikipedia, subtitles, news, books, web, Twitter and Reddit): an English word counts as often
 as the commoner of the two sources says, so words people write but rarely say in films
-("visa", "list") get their due. tests/english_extra.txt adds the work and travel words.
+("visa", "list") get their due. tests/english_extra.txt adds the work and travel words,
+tests/english_dev.txt the short developer words ("docs", "err").
 
   VI_50K, EN_50K  FrequencyWords vi_50k.txt / en_50k.txt ("word count", Hermit Dave,
                   OpenSubtitles 2018, CC BY-SA 4.0): github.com/hermitdave/FrequencyWords,
@@ -71,6 +72,11 @@ EXTRA_FLOOR = 5.0
 extra = [w for l in open(os.path.join(HERE, 'english_extra.txt'), encoding='utf-8') if not l.startswith('#') for w in l.split()]
 for w in extra:
     en[w] = max(en.get(w, 0), EXTRA_FLOOR)
+# tests/english_dev.txt: short developer words that must beat a rare Vietnamese syllable
+DEV_FLOOR = 300.0
+dev = [w for l in open(os.path.join(HERE, 'english_dev.txt'), encoding='utf-8') if not l.startswith('#') for w in l.split()]
+for w in dev:
+    en[w] = max(en.get(w, 0), DEV_FLOOR)
 for w in en:
     en[w] = max(en[w], word_frequency(w, 'en') * 1e6)
 for w in CONTRACTIONS.split():

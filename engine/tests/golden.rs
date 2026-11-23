@@ -2,8 +2,8 @@
 use opentelex_engine::{type_keys, Engine, Method, Options};
 
 /// Options from a comma list. Restore, autocorrect, keep-English, learning, regional spelling,
-/// Quick Telex, z/f/w/j and capitals after a full stop are off unless named ("restore", "ac",
-/// "en", "learn", "regional", "quicktelex", "zfwj", "upper") or "defaults" (the app's defaults)
+/// z/f/w/j and capitals after a full stop are off unless named ("restore", "ac",
+/// "en", "learn", "regional", "zfwj", "upper") or "defaults" (the app's defaults)
 /// is given, so the other tests check Telex itself.
 fn opts(spec: &str) -> Options {
     let mut o = Options {
@@ -11,7 +11,6 @@ fn opts(spec: &str) -> Options {
         keep_english: false,
         learn: false,
         restore_invalid: false,
-        quick_telex: false,
         allow_zfwj: false,
         upper_first: false,
         ..Options::default()
@@ -24,7 +23,6 @@ fn opts(spec: &str) -> Options {
             "nospell" => o.spell_check = false,
             "oldtone" => o.modern_tone = false,
             "restore" => o.restore_invalid = true,
-            "quicktelex" => o.quick_telex = true,
             "upper" => o.upper_first = true,
             "zfwj" => o.allow_zfwj = true,
             "ac" => o.autocorrect = true,
@@ -68,7 +66,8 @@ fn every_real_syllable() {
 fn rules() {
     let mut bad = Vec::new();
     for r in rows("rules.tsv") {
-        let (o, keys, want) = (&r[0], &r[1], &r[2]);
+        // "\n" in the keys and the expected text is Enter
+        let (o, keys, want) = (&r[0], &r[1].replace("\\n", "\n"), &r[2].replace("\\n", "\n"));
         let got = type_keys(&mut Engine::new(opts(o)), keys);
         if &got != want {
             bad.push(format!("[{o}] {keys:?} -> {got:?}, want {want:?}"));
@@ -123,7 +122,7 @@ fn every_real_syllable_under_other_options() {
             (f.next().unwrap().to_string(), f.next().unwrap_or("").to_string())
         })
         .collect();
-    for spec in ["telex", "simple2", "restore", "telex,restore", "quicktelex", "zfwj", "upper"] {
+    for spec in ["telex", "simple2", "restore", "telex,restore", "zfwj", "upper"] {
         let mut bad = Vec::new();
         for r in &rows {
             let (keys, want) = (&r[0], &r[1]);
@@ -174,6 +173,37 @@ fn full_stop_then_enter() {
         let got = learned(keys, "giawx");
         if got != want {
             bad.push(format!("{keys:?} learned {got:?}, want {want:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+/// Full Telex with Caps Lock on: the ơ and ư of [ and ] are capitals too (not in rules.tsv: no
+/// Caps Lock there).
+#[test]
+fn caps_lock_brackets() {
+    use opentelex_engine::{Action, Key, Modifiers};
+    let mut bad = Vec::new();
+    for (keys, want) in [("t]", "TƯ"), ("nh] ", "NHƯ "), ("m[i", "MƠI")] {
+        let mut e = Engine::new(opts("telex"));
+        let mut text: Vec<char> = Vec::new();
+        for c in keys.chars() {
+            let out = e.key(Key::Char(c), Modifiers { caps_lock: true, ..Default::default() });
+            let typed = if c.is_ascii_lowercase() { c.to_ascii_uppercase() } else { c };
+            match out.action {
+                Action::Pass => text.push(typed),
+                a => {
+                    text.truncate(text.len() - out.backspaces);
+                    text.extend_from_slice(&out.text);
+                    if a == Action::ReplaceThenKey {
+                        text.push(typed);
+                    }
+                }
+            }
+        }
+        let got: String = text.into_iter().collect();
+        if got != want {
+            bad.push(format!("{keys:?} -> {got:?}, want {want:?}"));
         }
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));

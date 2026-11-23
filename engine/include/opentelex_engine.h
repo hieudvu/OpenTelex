@@ -45,7 +45,6 @@ typedef struct {
     uint8_t method;          /* OT_METHOD_* */
     uint8_t spell_check;
     uint8_t modern_tone;     /* oà, uý instead of òa, úy */
-    uint8_t quick_telex;     /* cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th */
     uint8_t restore_invalid; /* put the typed keys back at word end if not Vietnamese */
     uint8_t allow_zfwj;
     uint8_t upper_first;     /* capitalise the first letter of a sentence */
@@ -67,6 +66,10 @@ void ot_engine_free(OTEngine *engine);
 void ot_engine_set_options(OTEngine *engine, const OTOptions *opts);
 /* Forget the current line (mouse click, app switch, cursor moved). */
 void ot_engine_reset(OTEngine *engine);
+
+/* The text is about to be left (a click, Cmd+Enter): a fix still waiting for the end of the
+   sentence ("giẵ." on the next space) is made now. out->action is PASS when there is none. */
+void ot_engine_flush(OTEngine *engine, OTResult *out);
 /* The cursor was put right after `before` (UTF-8 text already on screen, e.g. read through
  * Accessibility): the next keys carry on the word that ends it ("giua" then x: "giũa"). */
 void ot_engine_resume(OTEngine *engine, const char *before);

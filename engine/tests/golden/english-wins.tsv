@@ -6,6 +6,8 @@ air	ải	English "air"
 aw	ă	"ă" alone is no syllable by the rules; "aw" is English
 box	bõ	English "box"
 days	dáy	English "days"
+def	dè	developer word "def" (tests/english_dev.txt)
+docs	dóc	developer word "docs" (tests/english_dev.txt)
 has	há	English "has"
 his	hí	English "his"
 how	hơ	English "how"
@@ -13,6 +15,7 @@ is	í	English "is"
 nor	nỏ	English "nor"
 now	nơ	English "now"
 of	ò	English "of"
+ref	rè	developer word "ref" (tests/english_dev.txt)
 see	sê	English "see"
 seen	sên	English "seen"
 sir	sỉ	English "sir"

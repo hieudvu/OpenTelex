@@ -1813,6 +1813,7 @@ arouse	1.31
 aroused	2.24
 arouses	0.292
 arousing	0.676
+arr	300
 arraigned	0.537
 arraignment	1.2
 arrakis	0.383
@@ -2086,6 +2087,7 @@ astrophysics	0.977
 astute	1.26
 asuka	0.87
 asunder	0.623
+asus	5
 asylum	9.77
 asymmetrical	1.12
 at	5.01e+03
@@ -4796,6 +4798,7 @@ buffoon	1.04
 buffoons	0.269
 buffs	1.05
 buffy	4.52
+bufio	5
 buford	0.892
 bug	17.1
 bugatti	0.646
@@ -6402,6 +6405,7 @@ chloroform	1.1
 chlorophyll	0.562
 cho	5.04
 chock	0.724
+choco	5
 chocolate	30.9
 chocolates	3.65
 choi	7.85
@@ -6456,6 +6460,7 @@ chosen	40.7
 chou	1.34
 chow	5.67
 chowder	0.859
+chown	5
 chris	64.6
 chrissakes	0.554
 chrissie	0.707
@@ -7598,6 +7603,7 @@ conduits	0.525
 cone	6.76
 cones	2.45
 coney	1.22
+conf	5
 confederacy	1.7
 confederate	5.01
 confederates	0.933
@@ -8216,6 +8222,7 @@ corrupted	3.09
 corrupting	0.776
 corruption	22.4
 corrupts	0.479
+cors	5
 corsage	0.532
 corset	1.07
 corsets	0.38
@@ -8662,9 +8669,11 @@ croissant	0.986
 croissants	0.975
 croix	0.977
 cromwell	2.29
+cron	5
 crone	0.501
 cronies	1.02
 cronkite	0.291
+crontab	5
 crook	5.62
 crooked	5.05
 crooks	2.94
@@ -8890,6 +8899,7 @@ curley	0.434
 curling	3.24
 curls	2.63
 curly	4.61
+curr	300
 curran	1.1
 currencies	4.17
 currency	23.4
@@ -9209,6 +9219,7 @@ dashed	1.91
 dasher	0.352
 dashes	0.741
 dashing	2.02
+dask	5
 dastardly	0.491
 dat	3.55
 data	219
@@ -9275,6 +9286,7 @@ dci	1.9
 dd	4.79
 ddd	0.407
 dddd	0.378
+ddos	5
 de	170
 deac	0.259
 deacon	4.11
@@ -9481,7 +9493,7 @@ deepest	5.89
 deeply	27.5
 deer	13.2
 deets	0.422
-def	8.13
+def	300
 defaced	0.55
 defamation	2.4
 defame	0.339
@@ -9805,6 +9817,7 @@ deprivation	2.75
 deprive	1.55
 deprived	4.9
 depriving	1.05
+deps	5
 depth	35.5
 depths	6.03
 deputies	5.13
@@ -10587,6 +10600,7 @@ dissolves	1
 dissolving	1.2
 dissonance	1.05
 dissuade	1.02
+dist	5
 distal	1.86
 distance	70.8
 distanced	0.977
@@ -10722,7 +10736,7 @@ dockers	0.38
 docket	0.955
 docking	2.04
 docks	3.97
-docs	3.16
+docs	300
 doctor	274
 doctoral	3.55
 doctorate	2.4
@@ -12329,13 +12343,14 @@ erosion	4.37
 erotic	5.5
 erotica	1.05
 eroticism	0.36
-err	2.83
+err	300
 errand	4.14
 errands	3.58
 errant	0.813
 erratic	2.19
 erratically	0.45
 erred	0.646
+errno	5
 errol	1.34
 erroneous	1.66
 error	35.5
@@ -15159,7 +15174,9 @@ gibraltar	2.24
 gibson	7.94
 giddy	1.92
 gideon	4.46
+gif	5
 gifford	0.933
+gifs	5
 gift	67.4
 gifted	7.76
 gifts	24
@@ -17568,6 +17585,7 @@ hr	15.8
 hrs	4.47
 hs	4.9
 hsiang	0.272
+hsts	5
 ht	2.4
 html	5
 http	64.6
@@ -18443,6 +18461,7 @@ inexplicable	1.35
 inexplicably	1.02
 inextricably	0.676
 inez	1.15
+inf	5
 infallible	1.05
 infamous	5.62
 infamy	0.724
@@ -19169,6 +19188,7 @@ israeli	25.1
 israelis	2.69
 israelites	1.41
 issa	1.74
+isset	5
 issue	170
 issued	53.7
 issues	155
@@ -21131,6 +21151,7 @@ lewd	1.55
 lewis	30.2
 lex	7.58
 lexa	0.479
+lexer	5
 lexi	1.99
 lexicon	1.26
 lexie	1.12
@@ -23479,6 +23500,7 @@ mired	0.646
 miri	0.439
 miriam	4.15
 mirko	0.465
+miro	5
 mirren	0.776
 mirror	29.5
 mirrored	2.09
@@ -24109,6 +24131,7 @@ mr	490
 mrs	77.6
 ms	46.8
 msg	1.45
+msi	5
 mt	13.5
 mu	4.9
 muah	0.303
@@ -24408,6 +24431,7 @@ naoto	0.283
 nap	11
 napa	2.09
 napalm	0.778
+napas	5
 nape	0.437
 napier	1.35
 napkin	3.05
@@ -25168,6 +25192,7 @@ nutshell	2.69
 nutter	1.15
 nutters	0.291
 nutty	1.76
+nuxt	5
 ny	26.9
 nyah	0.614
 nye	2.09
@@ -25709,6 +25734,7 @@ orlando	11
 orleans	16.2
 orlov	0.335
 orly	0.419
+orm	5
 ormond	0.676
 ornament	2.09
 ornamental	2.19
@@ -29822,7 +29848,7 @@ reestablish	0.513
 reevaluate	0.794
 reeve	0.813
 reeves	3.31
-ref	8.91
+ref	300
 refactor	5
 refer	28.2
 referee	7.24
@@ -29877,6 +29903,7 @@ refrigerated	1.26
 refrigeration	1.51
 refrigerator	5.45
 refrigerators	0.912
+refs	300
 refuel	0.728
 refueling	0.851
 refuge	8.13
@@ -30347,7 +30374,7 @@ rerouted	0.484
 rerouting	0.263
 rerun	0.794
 reruns	0.776
-res	6.17
+res	300
 resale	1.91
 reschedule	2.36
 rescheduled	1.29
@@ -31219,7 +31246,7 @@ rowena	0.823
 rowing	2.45
 rowland	1.95
 rowley	1.07
-rows	7.24
+rows	300
 rox	0.6
 roxane	0.378
 roxanne	2.19
@@ -31237,6 +31264,7 @@ royston	0.288
 rpm	3.09
 rr	2.51
 rs	15.1
+rsa	5
 rsvp	1.05
 rt	11
 ru	3.16
@@ -32450,6 +32478,7 @@ serb	1.32
 serbia	5.13
 serbian	3.39
 serbs	1.32
+serde	5
 serena	6.62
 serenade	0.881
 serendipity	0.55
@@ -34634,6 +34663,7 @@ sr	10.7
 sri	13.2
 ss	12.6
 ssh	2.31
+sso	5
 st	158
 stab	10.9
 stabbed	13.5
@@ -36628,6 +36658,7 @@ terra	2.75
 terrace	7.59
 terraces	1.95
 terracotta	0.676
+terraform	5
 terrain	8.71
 terran	0.363
 terrance	1.27
@@ -37160,6 +37191,7 @@ tk	1.45
 tl	10.5
 tm	4.17
 tmi	0.513
+tmux	5
 tn	5.13
 to	2.69e+04
 toad	4.55
@@ -37210,6 +37242,7 @@ tok	0.936
 toke	0.55
 token	6.61
 tokens	5
+tokio	5
 tokugawa	1.24
 tokyo	18.6
 told	714
@@ -37431,6 +37464,7 @@ townsfolk	0.407
 townshend	0.427
 township	9.55
 townspeople	0.789
+tox	5
 toxic	17.4
 toxicity	3.8
 toxicology	1.35
@@ -38806,6 +38840,7 @@ urgent	20.7
 urgently	3.8
 urges	4.9
 urging	4.79
+uri	5
 uriah	0.372
 uriel	0.389
 urinal	0.873
@@ -38844,6 +38879,7 @@ ushered	1.17
 ushers	0.501
 using	295
 usman	0.501
+usr	5
 ussr	6.31
 usual	41.7
 usually	141
@@ -38997,6 +39033,7 @@ vapor	3.63
 vaporize	0.411
 vaporized	0.616
 vapors	0.589
+var	5
 varda	0.223
 vargas	2.74
 variable	13.2
@@ -39568,6 +39605,7 @@ wadi	0.631
 wading	1.12
 wads	0.295
 wadsworth	0.851
+waf	5
 wafer	1.35
 wafers	0.562
 waffle	2

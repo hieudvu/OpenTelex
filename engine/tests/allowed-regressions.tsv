@@ -9,6 +9,3 @@ restore	lics	"líc", a loanword part no one writes alone (never in the subtitles
 restore	nics	"níc", a loanword part no one writes alone (never in the subtitles): the keys are the English word, as "mawk"
 restore	pics	"píc", a loanword part no one writes alone (never in the subtitles): the keys are the English word, as "mawk"
 restore	sics	"síc", a loanword part no one writes alone (never in the subtitles): the keys are the English word, as "mawk"
-# Quick Telex: cc = ch, tt = th at the start of a word (legacy also after the vowel: "ann" = "ang"; not here).
-quicktelex	cc	the option: cc = ch
-quicktelex	tts	the option: tt = th at the start

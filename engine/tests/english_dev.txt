@@ -1,0 +1,7 @@
+# Short words developers type all day in Vietnamese chat, whose keys also make a rare Vietnamese
+# syllable ("docs": dóc, "ref": rè, "def": dè, "res": ré, "rows": rớ) or lose a doubled letter
+# to Telex ("err": er, "arr": ar, "curr": cur). gen_autocorrect_data.py gives each at least
+# DEV_FLOOR per million, so they stay as typed after a Vietnamese word too. Keep this list
+# short: every word here beats its Vietnamese reading (Backspace twice gives that back).
+# One per line or space-separated, lowercase.
+arr curr def docs err ref refs res rows

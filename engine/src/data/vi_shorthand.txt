@@ -95,3 +95,20 @@ ngta
 chowif
 uwfk
 uwk
+# two-letter shorthand (never autocorrected anyway): listed so the word after it is read as
+# following Vietnamese, not English ("ko bên này", not "ko been này")
+ko
+kg
+hk
+dc
+mn
+ae
+bt
+ns
+mk
+nt
+ib
+ck
+vk
+ny
+cx

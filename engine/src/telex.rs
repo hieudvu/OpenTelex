@@ -27,9 +27,6 @@ pub struct Options {
     pub spell_check: bool,
     /// oà, uý instead of òa, úy.
     pub modern_tone: bool,
-    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th at the start of a word (the legacy UI also
-    /// says uu=ươ; it never did that). Not after the vowels: "ann", "tennis", "accept" stay.
-    pub quick_telex: bool,
     /// At the end of a word, put back the keys as typed if the result is not Vietnamese.
     pub restore_invalid: bool,
     /// Allow z, f, w, j as initial consonants.
@@ -56,7 +53,6 @@ impl Default for Options {
             method: Method::SimpleTelex1,
             spell_check: true,
             modern_tone: true,
-            quick_telex: true,
             restore_invalid: true,
             allow_zfwj: true,
             upper_first: true,
@@ -161,14 +157,11 @@ impl Word {
             self.push(c, caps);
             return false;
         }
-        if opts.quick_telex && self.quick_telex(c, caps) {
-            return true;
-        }
         let handled = match c {
-            's' | 'f' | 'r' | 'x' | 'j' => self.tone_key(c, opts),
+            's' | 'f' | 'r' | 'x' | 'j' => self.tone_key(c, caps, opts),
             'z' => self.clear_tone(),
-            'd' => self.stroke_key(opts),
-            'a' | 'e' | 'o' => self.circ_key(c, opts),
+            'd' => self.stroke_key(caps, opts),
+            'a' | 'e' | 'o' => self.circ_key(c, caps, opts),
             'w' => self.w_key(caps, opts),
             '[' | ']' if opts.method == Method::Telex => self.bracket_key(c, caps, opts),
             _ => false,
@@ -179,21 +172,20 @@ impl Word {
         true
     }
 
-    fn undo_with(&mut self, c: char) {
-        // the key itself is typed; caps follow the previous letter
-        let caps = self.letters.last().map(|l| l.caps).unwrap_or(false);
+    fn undo_with(&mut self, c: char, caps: bool) {
+        // the key itself is typed, as it was typed: "uXX" is uX, "Ass" As (not AS)
         self.push(c, caps);
         self.frozen = true;
     }
 
-    fn tone_key(&mut self, c: char, opts: &Options) -> bool {
+    fn tone_key(&mut self, c: char, caps: bool, opts: &Options) -> bool {
         let tone = Tone::from_key(c).unwrap();
         if !self.has_vowel() {
             return false;
         }
         if self.tone == tone {
             self.tone = Tone::None;
-            self.undo_with(c);
+            self.undo_with(c, caps);
             return true;
         }
         let mut cand = self.clone();
@@ -213,14 +205,14 @@ impl Word {
         true
     }
 
-    fn stroke_key(&mut self, opts: &Options) -> bool {
+    fn stroke_key(&mut self, caps: bool, opts: &Options) -> bool {
         let Some(first) = self.letters.first() else { return false };
         if first.base != 'd' {
             return false;
         }
         if first.stroke {
             self.letters[0].stroke = false;
-            self.undo_with('d');
+            self.undo_with('d', caps);
             return true;
         }
         let mut cand = self.clone();
@@ -232,7 +224,7 @@ impl Word {
         true
     }
 
-    fn circ_key(&mut self, c: char, opts: &Options) -> bool {
+    fn circ_key(&mut self, c: char, caps: bool, opts: &Options) -> bool {
         // the doubled vowel must be among the word's vowels ("vietej", not the a of "amia")
         let (s, e) = syllable::vowel_range(&self.letters, opts.rules());
         let Some(i) = (s..e).rev().find(|&i| self.letters[i].base == c) else {
@@ -245,7 +237,7 @@ impl Word {
                 return false;
             }
             self.letters[i].circ = false;
-            self.undo_with(c);
+            self.undo_with(c, caps);
             return true;
         }
         let mut cand = self.clone();
@@ -272,7 +264,8 @@ impl Word {
         let (s, e) = syllable::vowel_range(&self.letters, opts.rules());
         // the u of "qu" can take a horn only when nothing else can ("quw" -> "qư")
         let hornable = |l: &Letter| matches!(l.base, 'a' | 'o' | 'u');
-        let cands: Vec<usize> = (s..e).filter(|&i| hornable(&self.letters[i])).collect();
+        // (a vowel typed with [ or ] is not w's to take back: "h[w" is hơw, not "how")
+        let cands: Vec<usize> = (s..e).filter(|&i| hornable(&self.letters[i]) && !matches!(self.letters[i].standalone, Some('[' | ']'))).collect();
 
         if !cands.is_empty() {
             // already horned -> undo
@@ -280,7 +273,7 @@ impl Word {
                 for &i in &cands {
                     self.letters[i].horn = false;
                 }
-                self.undo_with('w');
+                self.undo_with('w', caps);
                 return true;
             }
             let mut tries: Vec<Vec<usize>> = Vec::new();
@@ -317,6 +310,16 @@ impl Word {
             }
             if let Some(cand) = fallback {
                 *self = cand;
+                return true;
+            }
+            // nothing more can take a horn, and something has one: w once more takes it back,
+            // as it does when every vowel has one ("mưa" + w is muaw, "lưu" luuw, "rươu"
+            // ruouw, "hoăc" hoacw: the a of ưa and the last u of ưu never take a horn)
+            if opts.spell_check && cands.iter().any(|&i| self.letters[i].horn) {
+                for &i in &cands {
+                    self.letters[i].horn = false;
+                }
+                self.undo_with('w', caps);
                 return true;
             }
             return false;
@@ -365,31 +368,6 @@ impl Word {
             return false;
         }
         *self = cand;
-        true
-    }
-
-    /// cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th: the second key of the word
-    fn quick_telex(&mut self, c: char, caps: bool) -> bool {
-        // only the first letter doubled: after the vowels a doubled letter is English far more
-        // often than ch / ng ("ann", "tennis", "dinner", "accept", "cotton", "hippy")
-        if self.letters.len() != 1 {
-            return false;
-        }
-        let last = self.letters[0];
-        if last.base != c || last.circ || last.horn || last.stroke {
-            return false;
-        }
-        let second = match c {
-            'c' => 'h',
-            'g' => 'i',
-            'k' => 'h',
-            'n' => 'g',
-            'q' => 'u',
-            'p' => 'h',
-            't' => 'h',
-            _ => return false,
-        };
-        self.push(second, caps);
         true
     }
 }
