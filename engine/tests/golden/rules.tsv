@@ -862,3 +862,17 @@ defaults	tooi refer 	tôi refer
 defaults	tooi cars 	tôi cá 
 defaults	xin chaof. < ban 	xin chào. Ban 
 defaults	vd. < ban 	vd. ban 
+# a mark undone by hand stays undone inside a path or command too: the keys are not put back
+defaults	/dddl 	/ddl 
+defaults	/dddl\n	/ddl\n
+defaults	/usr/dddl 	/usr/ddl 
+defaults	`dddl` 	`ddl` 
+defaults	/usr/issue 	/usr/issue 
+defaults	/var/log 	/var/log 
+# whatever follows, a mark undone by hand is never put back nor re-marked
+defaults	ddddng 	dddng 
+defaults	AAA 	AA 
+defaults	terraform 	terraform 
+defaults	treeen 	trên 
+defaults	dddl 	ddl 
+defaults	dddl\n	ddl\n

@@ -998,6 +998,11 @@ impl Engine {
         // inside a URL, a path, an email address or backticks nothing is Vietnamese: the keys
         // as typed, no autocorrect (Backspace twice gives back what Telex made)
         if self.in_literal() {
+            // but a mark undone by hand stays undone: "/ddd" + "l" shows /ddl and is /ddl, not
+            // the keys /dddl ("/usr/issue" is still the keys: issue is a word)
+            if self.undone_by_hand(opts, printable) {
+                return None;
+            }
             let typed = self.typed_keys();
             return (typed != self.word.render(opts)).then_some((typed, true));
         }
@@ -1165,10 +1170,18 @@ impl Engine {
     /// - the word is stuck to code ("arr[i]", "curr_id", "ss=1")
     fn undone_by_hand(&self, opts: &Options, printable: Option<char>) -> bool {
         let Some(after) = self.hand_undo(opts) else { return false };
-        if after >= 3 || matches!(printable, Some('_' | '(' | '[' | '=')) {
+        // three or more letters after a doubled key is a word with a double letter
+        // ("terraform", "offboard"), unless the key was typed three times or more ("ddddng")
+        let at = self.keys.len() - after - 1;
+        let pair_only = at < 2 || self.keys[at - 2].0 != self.keys[at].0;
+        if (after >= 3 && pair_only) || matches!(printable, Some('_' | '(' | '[' | '=')) {
             return false;
         }
         let raw: String = self.keys.iter().map(|&(c, _)| c.to_ascii_lowercase()).collect();
+        // ddd, aaa, AAA: one letter over and over is what the screen shows, not a word
+        if raw.chars().all(|c| raw.starts_with(c)) {
+            return true;
+        }
         // (with letters after the doubled key any English word counts: "lasso", "hassan")
         let Some(en) = crate::correct::english_score(&raw).filter(|&e| after > 0 || e >= COMMON_ENGLISH) else { return true };
         // the word on screen, if typing just its letters would not give it
@@ -1182,17 +1195,18 @@ impl Engine {
         }
     }
 
-    /// A word undone by hand that autocorrect must leave too: the doubled key ended the word
-    /// ("tooo" is too, "loww" low, "tuww" tuw, "COOO" COO), or left an English word ("mooon",
-    /// "beeen"). A key held too long inside a word that is neither ("toooi", "khooong",
-    /// "treeen") is still a slip.
+    /// A word undone by hand that autocorrect must leave: "tooo" is too, "loww" low, "COOO" COO,
+    /// "dddl" ddl. A key held too long inside a Vietnamese word ("toooi", "khooong", "treeen")
+    /// is still a slip.
     fn kept_by_hand(&self, opts: &Options) -> bool {
         let Some(after) = self.hand_undo(opts) else { return false };
-        after == 0 || {
-            // (a common one: "cooos" is cố, not the rare "coos")
-            let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
-            crate::correct::english_score(&shown).is_some_and(|e| e >= COMMON_ENGLISH)
-        }
+        let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+        // the doubled key ended the word ("tooo", "/ddd"), or what is left has no vowel, so it
+        // is no Vietnamese word a held key spoiled ("dddl" is ddl, "dddng"), or it is a common
+        // English word ("mooon", "beeen"; "cooos" is cố, not the rare "coos")
+        after == 0
+            || !shown.chars().any(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y'))
+            || crate::correct::english_score(&shown).is_some_and(|e| e >= COMMON_ENGLISH)
     }
 
     /// The keys as typed, if Telex marked them into a syllable that is in no list.
@@ -1239,6 +1253,11 @@ impl Engine {
             return None;
         }
         let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
+        // UXX shows UX, /ddd + l shows /ddl: the mark was taken back by hand and the screen is
+        // what was meant, wherever the word is
+        if self.undone_by_hand(opts, printable) {
+            return None;
+        }
         // stuck to what comes before it, the word is part of a name in code:
         let start = self.line.len() - self.word_len;
         let before = |n: usize| start.checked_sub(n).map(|i| self.line[i]);
@@ -1268,10 +1287,6 @@ impl Engine {
                 }
             }
             _ => {}
-        }
-        // UXX shows UX: the mark was taken back by hand and the screen is what was meant
-        if self.undone_by_hand(opts, printable) {
-            return None;
         }
         // a doubled tone key took its mark back, and that is the English word: "carr" is car
         // (not the rare name Carr), as "tesst" is test; "off" is still off
