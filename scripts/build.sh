@@ -16,6 +16,9 @@
 #   NOTARY_PROFILE notarytool keychain profile (default: continuo-notary — same team; or create one with
 #                  xcrun notarytool store-credentials <name> --apple-id … --team-id S5PPDYUJ5F)
 #   OPENTELEX_SIGN_IDENTITY  40-hex SHA-1 to sign with (default: picked by scripts/lib/signing-identity.sh)
+#   DEVTOOLS=1     a DevTools build (make b): the key log is compiled in (macos/OpenTelex/KeyLog.h)
+#                  and the DMG is OpenTelex-<VERSION>-devtools.dmg. Never shipped: release.sh and
+#                  appcast.sh refuse it, CI never sets it.
 #
 # Output: build/dist/OpenTelex-<VERSION>.dmg (+ .sha256), build/dist/OpenTelex-<VERSION>.dSYM.zip
 set -euo pipefail
@@ -35,6 +38,12 @@ done
 VERSION="${VERSION:-$(awk -F'"' '/MARKETING_VERSION:/ {print $2; exit}' macos/project.yml)}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-continuo-notary}"
+DEVTOOLS="${DEVTOOLS:-0}"
+DEVTOOLS_FLAGS=()
+if [ "$DEVTOOLS" = 1 ]; then
+  DEVTOOLS_FLAGS=(GCC_PREPROCESSOR_DEFINITIONS='$(inherited) OPENTELEX_DEVTOOLS=1'
+                  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) OPENTELEX_DEVTOOLS')
+fi
 DERIVED="$ROOT/build/release"
 DIST="$ROOT/build/dist"
 APP="$DERIVED/Build/Products/Release/OpenTelex.app"
@@ -58,7 +67,7 @@ trap 'rm -rf "$LOCK"' EXIT
 
 command -v xcodegen >/dev/null || { echo "!! xcodegen not found (brew install xcodegen)" >&2; exit 1; }
 
-echo "==> OpenTelex $VERSION ($BUILD_NUMBER)"
+echo "==> OpenTelex $VERSION ($BUILD_NUMBER)$([ "$DEVTOOLS" = 1 ] && echo ' — DevTools build (key log), not for release')"
 echo "==> Generating Xcode project…"
 xcodegen generate --spec macos/project.yml --quiet
 
@@ -69,10 +78,16 @@ xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration R
   -derivedDataPath "$DERIVED" \
   ARCHS="arm64" ONLY_ACTIVE_ARCH=NO \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_ALLOWED=NO ${DEVTOOLS_FLAGS[@]+"${DEVTOOLS_FLAGS[@]}"} \
   build > "$DIST/xcodebuild.log" 2>&1 || { tail -60 "$DIST/xcodebuild.log"; echo "!! xcodebuild failed" >&2; exit 1; }
 [ -d "$APP" ] || { echo "!! $APP not produced" >&2; exit 1; }
 lipo -archs "$APP/Contents/MacOS/OpenTelex"
+# the key log is in a DevTools build and in no other
+if [ "$DEVTOOLS" = 1 ]; then
+  grep -q "DevTools key log" "$APP/Contents/MacOS/OpenTelex" || { echo "!! DevTools build without the key log" >&2; exit 1; }
+else
+  ! grep -q "DevTools key log" "$APP/Contents/MacOS/OpenTelex" || { echo "!! key log compiled into a release build" >&2; exit 1; }
+fi
 
 DSYM="$DERIVED/Build/Products/Release/OpenTelex.app.dSYM"
 if [ -d "$DSYM" ]; then
@@ -162,7 +177,7 @@ if [ "$SPCTL_STATUS" -ne 0 ] || ! grep -q ': accepted' <<<"$SPCTL_OUT"; then
 fi
 
 echo "==> Creating DMG…"
-DMG="$DIST/OpenTelex-$VERSION.dmg"
+DMG="$DIST/OpenTelex-$VERSION$([ "$DEVTOOLS" = 1 ] && echo -devtools).dmg"
 STAGE="$DERIVED/dmg-stage"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"

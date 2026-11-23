@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# make b: scripts/build.sh (build, sign, notarize, staple, DMG), then make install, with one
+# make b: DEVTOOLS=1 scripts/build.sh (build with the key log, sign, notarize, staple, DMG), then make install, with one
 # progress line on the terminal and everything else in a log (like continuo-app's make b).
 #
 #   build/logs/make-b-<date>-<time>.log   the whole run: xcodebuild, codesign, notarytool…
@@ -57,7 +57,8 @@ draw() { # pct label
 }
 
 run() { # the whole pipeline, output to the log only
-  scripts/build.sh || return $?
+  # a DevTools build (key log in ~/Library/Logs/OpenTelex), like continuo's make b; CI never
+  if [ -z "${CI:-}" ]; then DEVTOOLS=1 scripts/build.sh || return $?; else scripts/build.sh || return $?; fi
   if [ -z "${CI:-}" ]; then
     echo "==> Installing in /Applications…"
     make --no-print-directory install || return $?

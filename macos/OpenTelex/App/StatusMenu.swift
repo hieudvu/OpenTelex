@@ -17,6 +17,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let siteRemember = NSMenuItem()
     private lazy var siteView = MenuChoiceView(title: "") { [weak self] in self?.rememberSite() }
     private var observer: NSObjectProtocol?
+    #if OPENTELEX_DEVTOOLS
+    private let keyLogItem = NSMenuItem(title: "Ghi log phím (DevTools)", action: nil, keyEquivalent: "")
+    #endif
 
     override init() {
         super.init()
@@ -53,6 +56,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let update = NSMenuItem(title: "Kiểm tra cập nhật…", action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "")
         update.target = NSApp.delegate
         menu.addItem(update)
+        #if OPENTELEX_DEVTOOLS
+        // DevTools build (make b): the key log, for reading a typing bug back afterwards
+        menu.addItem(.separator())
+        keyLogItem.target = self
+        keyLogItem.action = #selector(toggleKeyLog)
+        menu.addItem(keyLogItem)
+        let open = NSMenuItem(title: "Mở thư mục log phím", action: #selector(openKeyLog), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        #endif
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Thoát OpenTelex", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 
@@ -66,11 +79,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// Icon, visibility and the ticked Telex kind, from the globals.
     func refresh() {
         let vietnamese = vLanguage == 1
-        let icon = NSImage(named: vietnamese ? "MenuBarVi" : "MenuBarEn")
-        icon?.isTemplate = true // tinted by the system
-        icon?.size = NSSize(width: 26, height: 22) // its own size: the bar would shrink it to 18 pt
         item.button?.imageScaling = .scaleNone
-        item.button?.image = icon
+        item.button?.image = Self.icon(vietnamese ? "V" : "E", filled: vietnamese)
+        item.button?.setAccessibilityLabel(vietnamese ? "OpenTelex: Tiếng Việt" : "OpenTelex: English")
         let mode = UserDefaults.standard.integer(forKey: "MenuBarIcon")
         item.isVisible = !(mode == 2 || (mode == 1 && !vietnamese))
         for (type, view) in typeViews {
@@ -79,8 +90,34 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         updateSite()
     }
 
+    /// Like the system's input-source badge: a small rounded square with one letter in SF Pro,
+    /// filled with "V" knocked out for Vietnamese, outlined with "E" for English. A template:
+    /// the bar tints it.
+    private static func icon(_ text: String, filled: Bool) -> NSImage {
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+        let width = ceil((text as NSString).size(withAttributes: attrs).width)
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            let line: CGFloat = 1
+            let box = NSBezierPath(roundedRect: filled ? rect : rect.insetBy(dx: line / 2, dy: line / 2), xRadius: 4, yRadius: 4)
+            NSColor.black.set()
+            if filled { box.fill() } else { box.lineWidth = line; box.stroke() }
+            let cg = NSGraphicsContext.current?.cgContext
+            if filled { cg?.setBlendMode(.destinationOut) } // the text cut out of the box
+            let y = ((rect.height - font.capHeight) / 2 + font.descender).rounded() // caps centred
+            (text as NSString).draw(at: NSPoint(x: (rect.width - width) / 2, y: y), withAttributes: attrs)
+            cg?.setBlendMode(.normal)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     @objc func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === self.menu else { return }
+        #if OPENTELEX_DEVTOOLS
+        keyLogItem.state = KeyLogEnabled() ? .on : .off
+        #endif
         CheckFrontSite() // the status menu does not take focus: the browser is still in front
         updateSite()
     }
@@ -104,6 +141,18 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             self.siteView.needsDisplay = true
         }
     }
+
+    #if OPENTELEX_DEVTOOLS
+    @objc private func toggleKeyLog() {
+        KeyLogSetEnabled(!KeyLogEnabled())
+    }
+
+    @objc private func openKeyLog() {
+        let folder = KeyLogFolder()
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(URL(fileURLWithPath: folder))
+    }
+    #endif
 
     private func rememberSite() {
         SetCurrentSiteRemembered(!siteView.isChosen)

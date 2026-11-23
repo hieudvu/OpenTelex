@@ -38,7 +38,9 @@ install:
 
 dev: project
 	xcodebuild -project macos/OpenTelex.xcodeproj -scheme OpenTelex -configuration Debug \
-	  -derivedDataPath $(DEV_DERIVED) CODE_SIGNING_ALLOWED=NO build -quiet
+	  -derivedDataPath $(DEV_DERIVED) CODE_SIGNING_ALLOWED=NO build -quiet \
+	  GCC_PREPROCESSOR_DEFINITIONS='$$(inherited) OPENTELEX_DEVTOOLS=1' \
+	  SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) OPENTELEX_DEVTOOLS' # key log, as make b
 	@# Sign with the real Developer ID so the Accessibility grant survives rebuilds.
 	@source scripts/lib/signing-identity.sh && ID="$$(opentelex_signing_identity 0)" && \
 	  codesign --force --deep --options runtime --sign "$$ID" \

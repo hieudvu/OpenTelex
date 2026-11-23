@@ -14,6 +14,7 @@
 #import "opentelex_engine.h"
 #import "BrowserSite.h"
 #import "CaretText.h"
+#import "KeyLog.h"
 
 #define FRONT_APP [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier
 #define OTHER_CONTROL_KEY ((_flag & kCGEventFlagMaskCommand) || (_flag & kCGEventFlagMaskControl) || \
@@ -28,7 +29,6 @@ int vLanguage = 1;
 int vInputType = 2;
 int vCheckSpelling = 1;
 int vUseModernOrthography = 0;
-int vQuickTelex = 1;
 int vSwitchKeyStatus = OT_DEFAULT_SWITCH_KEY;
 int vRestoreIfWrongSpelling = 1;
 int vFixRecommendBrowser = 1;
@@ -78,16 +78,32 @@ static NSString* _frontMostApp = @"UnknownApp";
 
 #pragma mark - Engine
 
+/// Terminals and code editors: a line there is a command or code, not a sentence ("ls" ⏎
+/// "git status" must not become "Git status").
+static bool IsCodeApp(NSString *bundleId) {
+    static NSSet *apps;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        apps = [NSSet setWithArray:@[
+            @"com.apple.Terminal", @"com.googlecode.iterm2", @"com.mitchellh.ghostty", @"dev.warp.Warp-Stable",
+            @"net.kovidgoyal.kitty", @"org.alacritty", @"com.github.wez.wezterm", @"co.zeit.hyper",
+            @"com.microsoft.VSCode", @"com.microsoft.VSCodeInsiders", @"com.todesktop.230313mzl4w4u92", // Cursor
+            @"com.exafunction.windsurf", @"dev.zed.Zed", @"dev.zed.Zed-Preview", @"com.apple.dt.Xcode",
+            @"com.sublimetext.4", @"com.sublimetext.3", @"com.panic.Nova", @"com.barebones.bbedit",
+            @"org.vim.MacVim", @"com.neovide.neovide", @"com.google.android.studio"]];
+    });
+    return [apps containsObject:bundleId] || [bundleId hasPrefix:@"com.jetbrains."];
+}
+
 static OTOptions CurrentOptions(void) {
     OTOptions o;
     memset(&o, 0, sizeof(o));
     o.method = vInputType == 0 ? OT_METHOD_TELEX : (vInputType == 3 ? OT_METHOD_SIMPLE_TELEX_2 : OT_METHOD_SIMPLE_TELEX_1);
     o.spell_check = vCheckSpelling ? 1 : 0;
     o.modern_tone = vUseModernOrthography ? 1 : 0;
-    o.quick_telex = vQuickTelex ? 1 : 0;
     o.restore_invalid = vRestoreIfWrongSpelling ? 1 : 0;
     o.allow_zfwj = vAllowConsonantZFWJ ? 1 : 0;
-    o.upper_first = vUpperCaseFirstChar ? 1 : 0;
+    o.upper_first = vUpperCaseFirstChar && !IsCodeApp(_frontMostApp) ? 1 : 0;
     o.autocorrect = vAutoCorrect ? 1 : 0;
     o.keep_english = vKeepEnglish ? 1 : 0;
     o.learn = vLearn ? 1 : 0;
@@ -156,6 +172,7 @@ static void ApplyRemembered(void) {
 
 void OnActiveAppChanged(void) {
     QueryFrontMostApp();
+    KLOG(@"app         now in front (Vietnamese %d)", vLanguage);
     if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
     ApplyRemembered();
 }
@@ -291,6 +308,7 @@ void ForgetLearned(NSString *keys) {
 
 void OTSetLanguage(int vietnamese) {
     vLanguage = vietnamese ? 1 : 0;
+    KLOG(@"language    %@", vLanguage ? @"Vietnamese" : @"English");
     RememberLanguage();
     RequestNewSession();
     OTLanguageDidChange();
@@ -303,7 +321,6 @@ void OTLoadSettings(void) {
     LOAD_DATA(vSwitchKeyStatus, SwitchKeyStatus);
     if (vSwitchKeyStatus == 0) vSwitchKeyStatus = OT_DEFAULT_SWITCH_KEY;
     LOAD_DATA(vCheckSpelling, Spelling);
-    LOAD_DATA(vQuickTelex, QuickTelex);
     LOAD_DATA(vUseModernOrthography, ModernOrthography);
     LOAD_DATA(vRestoreIfWrongSpelling, RestoreIfInvalidWord);
     LOAD_DATA(vFixRecommendBrowser, FixRecommendBrowser);
@@ -436,17 +453,29 @@ static void ApplyResult(const OTResult *r, CGEventRef event) {
 
     // Autocomplete in browsers selects the suggested rest of the word: the first
     // backspace would only remove that selection. Type an empty character first.
+#ifdef OPENTELEX_DEVTOOLS
+    NSMutableString *workaround = [NSMutableString string];
+#endif
     if (backspaces > 0 && ShouldUseRecommendWorkaround(app)) {
         if (vFixChromiumBrowser && [_chromiumApp containsObject:app]) {
             SendShiftAndLeftArrow();
             if (backspaces == 1) backspaces--;
+#ifdef OPENTELEX_DEVTOOLS
+            [workaround appendString:@"[⇧← chromium] "];
+#endif
         } else {
             SendEmptyCharacter();
             backspaces++;
+#ifdef OPENTELEX_DEVTOOLS
+            [workaround appendString:@"[empty char +1 bs] "];
+#endif
         }
     }
     if (backspaces > 0 && ShouldUseSelectionReplacement(app)) {
         for (int i = 0; i < backspaces; i++) SendShiftAndLeftArrow();
+#ifdef OPENTELEX_DEVTOOLS
+        [workaround appendFormat:@"[⇧←×%d select] ", backspaces];
+#endif
         backspaces = 0;
     }
     for (int i = 0; i < backspaces; i++) SendBackspace();
@@ -483,6 +512,10 @@ static void ApplyResult(const OTResult *r, CGEventRef event) {
     if (sendKeyAfter) {
         PostKey(_keycode, CGEventGetFlags(event));
     }
+#ifdef OPENTELEX_DEVTOOLS
+    KLOG(@"sent        %@bs=%d \"%@\"%@%@", workaround, backspaces, KeyLogText([NSString stringWithCharacters:chars length:n]),
+         sendKeyAfter ? @" +key" : @"", vSendKeyStepByStep ? @" (step by step)" : @"");
+#endif
 }
 
 #pragma mark - Hot keys
@@ -565,6 +598,79 @@ static bool IsNavigationKey(CGKeyCode k) {
            k == kVK_Home || k == kVK_End || k == kVK_PageUp || k == kVK_PageDown;
 }
 
+/// The engine key for this key-down, in `_engineKey`: the letter the layout typed (Dvorak,
+/// Colemak: not the US key at that place), else the key's US position. False when the event
+/// is text another tool types (keycode 0 with "é", a whole string): leave it alone.
+static uint32_t _engineKey;
+static bool EngineKeyFor(CGEventRef event) {
+    _engineKey = ot_mac_key(_keycode);
+    if (OTHER_CONTROL_KEY) return true;
+    UniChar ch[4];
+    UniCharCount len = 0;
+    CGEventKeyboardGetUnicodeString(event, 4, &len, ch);
+    bool keyIsLetter = _engineKey >= 'a' && _engineKey <= 'z';
+    if (len == 1 && ch[0] < 0x80 && isalpha(ch[0])) {
+        _engineKey = (uint32_t)tolower(ch[0]);
+        return true;
+    }
+    // a letter key that typed something else, or several characters at once
+    if (keyIsLetter && (len > 1 || (len == 1 && ch[0] >= 0x80))) return false;
+    return true;
+}
+
+#ifdef OPENTELEX_DEVTOOLS
+static NSString *ResultText(const OTResult *r) {
+    if (r->action == OT_ACTION_PASS) return @"pass";
+    NSMutableString *t = [NSMutableString string];
+    for (int i = 0; i < r->len; i++) {
+        uint32_t cp = r->text[i];
+        [t appendString:[[NSString alloc] initWithBytes:&cp length:4 encoding:NSUTF32LittleEndianStringEncoding] ?: @"?"];
+    }
+    return [NSString stringWithFormat:@"bs=%d \"%@\"%@", r->backspaces, KeyLogText(t),
+            r->action == OT_ACTION_REPLACE_THEN_KEY ? @" +key" : @""];
+}
+
+static NSString *KeyText(CGEventRef event) {
+    UniChar ch[4];
+    UniCharCount len = 0;
+    CGEventKeyboardGetUnicodeString(event, 4, &len, ch);
+    NSString *typed = [NSString stringWithCharacters:ch length:len];
+    NSMutableString *mods = [NSMutableString string];
+    if (_flag & kCGEventFlagMaskCommand) [mods appendString:@"⌘"];
+    if (_flag & kCGEventFlagMaskControl) [mods appendString:@"⌃"];
+    if (_flag & kCGEventFlagMaskAlternate) [mods appendString:@"⌥"];
+    if (_flag & kCGEventFlagMaskShift) [mods appendString:@"⇧"];
+    if (_flag & kCGEventFlagMaskAlphaShift) [mods appendString:@"⇪"];
+    NSString *name;
+    switch (_keycode) {
+        case kVK_Delete: name = @"⌫"; break;
+        case kVK_ForwardDelete: name = @"⌦"; break;
+        case kVK_Return: name = @"⏎"; break;
+        case kVK_Tab: name = @"⇥"; break;
+        case kVK_Escape: name = @"esc"; break;
+        case kVK_LeftArrow: name = @"←"; break;
+        case kVK_RightArrow: name = @"→"; break;
+        case kVK_UpArrow: name = @"↑"; break;
+        case kVK_DownArrow: name = @"↓"; break;
+        default: name = [NSString stringWithFormat:@"'%@'", KeyLogText(typed)];
+    }
+    // a shortcut's letter is not text typed
+    if (OTHER_CONTROL_KEY && name.length > 2 && [name hasPrefix:@"'"]) name = [NSString stringWithFormat:@"kc%d", _keycode];
+    return [NSString stringWithFormat:@"%@%@", mods, name];
+}
+#endif
+
+/// A fix waiting for the end of the sentence, made now (the text is about to be left).
+static void FlushPending(void) {
+    if (!_engine) return;
+    OTResult r;
+    ot_engine_flush(_engine, &r);
+#ifdef OPENTELEX_DEVTOOLS
+    if (r.action != OT_ACTION_PASS) KLOG(@"flush       engine %@", ResultText(&r));
+#endif
+    if (r.action != OT_ACTION_PASS) ApplyResult(&r, NULL);
+}
+
 /// The letters (and digits) at the start of `s`: the rest of the word the cursor is in.
 static NSString *LeadingWord(NSString *s) {
     NSCharacterSet *word = [NSCharacterSet alphanumericCharacterSet];
@@ -580,21 +686,31 @@ static CGEventRef ResumeWordAtCaret(CGEventRef event, bool shift, bool capsLock,
     *handled = false;
     NSString *before, *after;
     if (!ReadTextAroundCaret(&before, &after)) return event;
+    // only right after a letter: before a word ("tôi |là" + s) the key starts a new word, it
+    // must not change the one after the cursor ("tôi lá")
+    unichar last = before.length ? [before characterAtIndex:before.length - 1] : ' ';
+    if (![[NSCharacterSet alphanumericCharacterSet] characterIsMember:last]) return event; // not at a word
     NSString *rest = LeadingWord(after);
     NSString *whole = [before stringByAppendingString:rest];
-    unichar last = whole.length ? [whole characterAtIndex:whole.length - 1] : ' ';
-    if (![[NSCharacterSet alphanumericCharacterSet] characterIsMember:last]) return event; // not at a word
     ot_engine_resume(_engine, whole.UTF8String);
     OTResult r;
-    ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+    ot_engine_key(_engine, _engineKey, shift, capsLock, OTHER_CONTROL_KEY, &r);
     *handled = true;
+#ifdef OPENTELEX_DEVTOOLS
+    KLOG(@"resume      before=\"%@\" after=\"%@\" → engine %@",
+         KeyLogText(before.length > 24 ? [before substringFromIndex:before.length - 24] : before),
+         KeyLogText(after.length > 12 ? [after substringToIndex:12] : after), ResultText(&r));
+#endif
     if (r.action == OT_ACTION_PASS) {
         // a plain letter: it goes where the cursor is. Inside a word the engine can't follow
         // the text after it: start over from this letter, which it must still see (without
         // it "free" in a field that only looked mid-word would be "f" + "ree", frê)
         if (rest.length) {
             ot_engine_reset(_engine);
-            ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+            ot_engine_key(_engine, _engineKey, shift, capsLock, OTHER_CONTROL_KEY, &r);
+#ifdef OPENTELEX_DEVTOOLS
+            KLOG(@"resume      mid-word: start over → engine %@", ResultText(&r));
+#endif
             if (r.action != OT_ACTION_PASS) { // a lone w is ư
                 ApplyResult(&r, event);
                 return NULL;
@@ -614,6 +730,7 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     // macOS turns a slow tap off; turn it back on
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         if (_tap) CGEventTapEnable(_tap, true);
+        RequestNewSession(); // keys went by unseen: the word on screen is not the engine's
         return event;
     }
     // our own events
@@ -623,6 +740,10 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
 
     _flag = CGEventGetFlags(event);
     _keycode = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+    if (_keycode == kVK_ANSI_KeypadEnter) { // the keypad's Enter is Return, not a shortcut
+        _keycode = kVK_Return;
+        _flag &= ~kCGEventFlagMaskNumericPad;
+    }
 
     if (type == kCGEventKeyDown && vPerformLayoutCompat) {
         _keycode = LayoutCompatKeyCode(event, _keycode);
@@ -630,6 +751,10 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
 
     // switch language hot key; tapping Control / Command
     if (type == kCGEventKeyDown) {
+        if (GET_SWITCH_KEY(vSwitchKeyStatus) == _keycode && _hasJustUsedHotKey &&
+            CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat)) {
+            return NULL; // the switch key held down: no "Ω" repeated into the app
+        }
         if (GET_SWITCH_KEY(vSwitchKeyStatus) != _keycode) {
             _lastFlag = 0;
         } else if (CheckHotKey(vSwitchKeyStatus, GET_SWITCH_KEY(vSwitchKeyStatus) != 0xFE)) {
@@ -687,21 +812,40 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     if (vLanguage == 0) // English
         return event;
 
-    // a click may move the cursor anywhere
+    // a click may move the cursor anywhere; a fix waiting for the end of the sentence
+    // ("giẵ." then Send clicked) is made first, while the cursor is still there
     if (type != kCGEventKeyDown && type != kCGEventKeyUp) {
+        if (type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown) {
+            KLOG(@"click");
+            FlushPending();
+        }
         RequestNewSession();
         return event;
     }
 
-    if (vOtherLanguage && IsOtherLanguageLayout())
+    if (vOtherLanguage && IsOtherLanguageLayout()) {
+        RequestNewSession(); // back in this layout later, the word typed before is gone
         return event;
+    }
 
     if (type != kCGEventKeyDown)
         return event;
 
     SyncEngineOptions();
+    // ⌘↩ / ⌃↩ sends the message: a fix waiting for the end of the sentence is made first
+    if (_keycode == kVK_Return && OTHER_CONTROL_KEY) FlushPending();
+    if (!EngineKeyFor(event)) { // text typed by another tool: not keys the engine can follow
+#ifdef OPENTELEX_DEVTOOLS
+        KLOG(@"key %@  not from the keyboard layout: passed, new word", KeyText(event));
+#endif
+        RequestNewSession();
+        return event;
+    }
     bool shift = (_flag & kCGEventFlagMaskShift) != 0;
     bool capsLock = !shift && (_flag & kCGEventFlagMaskAlphaShift) != 0; // Shift+Caps Lock is still upper case on a Mac
+#ifdef OPENTELEX_DEVTOOLS
+    KLOG(@"key %-8@%@", KeyText(event), _caretMoved && !IsNavigationKey(_keycode) ? @"  (caret moved)" : @"");
+#endif
     if (_caretMoved && !IsNavigationKey(_keycode)) {
         _caretMoved = false;
         // only a letter typed on its own can be a tone or mark key
@@ -721,8 +865,11 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     }
 
     OTResult r;
-    ot_engine_key(_engine, ot_mac_key(_keycode), shift, capsLock, OTHER_CONTROL_KEY, &r);
+    ot_engine_key(_engine, _engineKey, shift, capsLock, OTHER_CONTROL_KEY, &r);
     SaveLearnedIfChanged();
+#ifdef OPENTELEX_DEVTOOLS
+    KLOG(@"engine      %@", ResultText(&r));
+#endif
     if (r.action == OT_ACTION_PASS)
         return event;
     ApplyResult(&r, event);

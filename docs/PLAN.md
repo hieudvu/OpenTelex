@@ -161,4 +161,4 @@ Chi tiết thiết kế tự sửa lỗi + tự học: `docs/AUTOCORRECT.md` (v2
 2. ~~macOS tối thiểu~~ → **Đã chốt: macOS 15 trở lên**, hỗ trợ 15, 26, 27 (Liquid Glass).
 3. Bundle id `dev.hieuvd.opentelex` và có cần migrate cài đặt từ OpenKey cũ không?
 4. Update: Sparkle (tự tải và cài) hay chỉ check GitHub API rồi mở trang Release?
-5. Giữ các tuỳ chọn tuỳ chọn: Gõ nhanh (cc=ch…), z/f/w/j làm phụ âm, tương thích Dvorak — giữ hay bỏ? Đã quyết: bỏ "Phụ âm đầu" (f→ph, j→gi, w→qu) và "Phụ âm cuối" (g→ng, h→nh, k→ch); "Gõ nhanh phụ âm" (chỉ ở đầu từ), "Viết hoa chữ cái đầu câu" và z/f/w/j bật mặc định.
+5. Giữ các tuỳ chọn tuỳ chọn: Gõ nhanh (cc=ch…), z/f/w/j làm phụ âm, tương thích Dvorak — giữ hay bỏ? Đã quyết: bỏ "Phụ âm đầu" (f→ph, j→gi, w→qu), "Phụ âm cuối" (g→ng, h→nh, k→ch) và cả "Gõ nhanh phụ âm" (cc→ch, nn→ng…: phím đầu gõ đúp luôn là gõ lỡ, "ccos" → có; viết tắt như ko, dc, đc giữ nguyên); "Viết hoa chữ cái đầu câu" và z/f/w/j bật mặc định.

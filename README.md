@@ -31,7 +31,7 @@ Xcode chạy `scripts/build-engine.sh` trước mỗi lần build để dựng `
 
 ```sh
 make dev                # bản Debug, ký Developer ID (giữ quyền Trợ năng qua các lần build), rồi chạy
-make b                  # Release arm64: ký, notarize, staple, DMG -> build/dist/ (luôn notarize), rồi cài vào /Applications và mở lại
+make b                  # bản DevTools Release arm64 (có log phím): ký, notarize, staple, DMG -> build/dist/, rồi cài vào /Applications và mở lại
 make project            # chỉ sinh lại macos/OpenTelex.xcodeproj
 make icons              # build lại icon (cần Chrome/Edge và Pillow)
 make test               # cargo test + differential test với engine C++ cũ
@@ -41,6 +41,14 @@ Test engine (`make test`, chạy cả trong CI):
 
 - `cargo test`: mọi âm tiết thật (~8.200) với mọi kiểu gõ và tuỳ chọn (kể cả "khôi phục nếu sai chính tả" không được phá từ thật), các luật hành vi ở `engine/tests/golden/rules.tsv`, ~92.000 chuỗi phím ngẫu nhiên trên 768 tổ hợp tuỳ chọn (không panic, engine luôn khớp với chữ trên màn hình, kết quả vừa với giới hạn app gửi được), C ABI.
 - Differential (`engine/tests/differential.sh`): cùng chuỗi phím vào engine C++ cũ và engine Rust, 7 bộ tuỳ chọn × các bộ dữ liệu có đáp án (âm tiết thật gõ nhiều cách, viết hoa, câu có dấu câu, sửa bằng ⌫, từ mượn, w/[ ] đứng riêng). Engine mới phải đúng ít nhất bằng engine cũ, không được sai ca nào engine cũ đúng (trừ các ca ghi rõ lý do ở `engine/tests/allowed-regressions.tsv`), và không được biến đổi nhiều từ tiếng Anh hơn.
+
+### Log phím (bản DevTools)
+
+`make b` và `make dev` dựng bản DevTools, giống `make b` của Continuo: mỗi phím app thấy, câu trả lời của engine và những gì được gửi vào app (số ⌫, chữ, mẹo né ô gợi ý) được ghi mỗi thứ một dòng vào `~/Library/Logs/OpenTelex/keys-<ngày>.log` (`keys-latest.log` là hôm nay), giữ 7 ngày. Gặp lỗi gõ thì cho agent đọc file đó, ví dụ `grep -B2 -A6 "'s'" ~/Library/Logs/OpenTelex/keys-latest.log`.
+
+- Không ghi gì khi macOS bật nhập bảo mật (ô mật khẩu, Secure Keyboard Entry); phím tắt chỉ ghi mã phím.
+- Tắt/bật ở menu "Ghi log phím (DevTools)", mở thư mục bằng "Mở thư mục log phím".
+- Bản phát hành (`make release`, CI) không có: `scripts/build.sh` chỉ biên dịch log khi `DEVTOOLS=1` và kiểm tra binary, `release.sh` luôn build với `DEVTOOLS=0`.
 
 Ký bằng "Developer ID Application: Hieu Vu (S5PPDYUJ5F)" (`scripts/lib/signing-identity.sh` chọn chứng chỉ còn hạn lâu nhất; ghi đè bằng `OPENTELEX_SIGN_IDENTITY=<sha1>`). Notarize dùng profile notarytool `continuo-notary` (ghi đè bằng `NOTARY_PROFILE=`).
 
@@ -62,4 +70,4 @@ Secrets cần đặt cho CI:
 
 GPL-3.0, như OpenKey gốc. Xem [LICENSE](LICENSE).
 
-Bảng tần suất từ của bộ tự sửa lỗi (`engine/src/data/`) lấy từ [FrequencyWords](https://github.com/hermitdave/FrequencyWords) của Hermit Dave (dữ liệu OpenSubtitles 2018), giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Danh sách từ tiếng Anh được lọc thêm bằng bộ kiểm tra chính tả của macOS. Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và [wordfreq](https://github.com/rspeer/wordfreq) của Robyn Speer (CC BY-SA 4.0). Cách tạo lại: `engine/tests/gen_autocorrect_data.py`. Bảng cặp từ tiếng Anh (`engine/src/data/en_pairs.bin`) dựng từ câu tiếng Anh của [Tatoeba](https://tatoeba.org), giấy phép [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/); cách tạo lại: `engine/tests/gen_pairs.py`. Bảng cặp từ sửa lỗi phát âm vùng miền (`engine/src/data/vi_regional.tsv`) đếm từ [Leipzig Corpora Collection](https://wortschatz.uni-leipzig.de/en/download/Vietnamese) (vie_news_2022_300K, vie_wikipedia_2021_300K; D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), và câu tiếng Việt của Tatoeba; cách tạo lại: `engine/tests/gen_regional.py`. Âm tiết hiếm có trong từ điển (`engine/src/data/vi_dictionary.txt`) lấy từ danh sách Viet74K ([duyet/vietnamese-wordlist](https://github.com/duyet/vietnamese-wordlist)) qua `engine/tests/gen_dictionary_syllables.py`.
+Bảng tần suất từ của bộ tự sửa lỗi (`engine/src/data/`) lấy từ [FrequencyWords](https://github.com/hermitdave/FrequencyWords) của Hermit Dave (dữ liệu OpenSubtitles 2018), giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Danh sách từ tiếng Anh được lọc thêm bằng bộ kiểm tra chính tả của macOS. Tần suất tiếng Anh lấy mức cao hơn giữa nguồn đó và [wordfreq](https://github.com/rspeer/wordfreq) của Robyn Speer (CC BY-SA 4.0). Cách tạo lại: `engine/tests/gen_autocorrect_data.py`. Bảng cặp từ tiếng Anh (`engine/src/data/en_pairs.bin`) dựng từ câu tiếng Anh của [Tatoeba](https://tatoeba.org), giấy phép [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/); cách tạo lại: `engine/tests/gen_pairs.py`. Bảng cặp từ sửa lỗi phát âm vùng miền (`engine/src/data/vi_regional.tsv`) đếm từ [Leipzig Corpora Collection](https://wortschatz.uni-leipzig.de/en/download/Vietnamese) (vie_news_2022_300K, vie_wikipedia_2021_300K; D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), và câu tiếng Việt của Tatoeba; cách tạo lại: `engine/tests/gen_regional.py`. Âm tiết hiếm có trong từ điển (`engine/src/data/vi_dictionary.txt`) lấy từ danh sách Viet74K của Hồ Ngọc Đức (phát hành theo GNU General Public License; bản đăng lại: [duyet/vietnamese-wordlist](https://github.com/duyet/vietnamese-wordlist)) qua `engine/tests/gen_dictionary_syllables.py`. Bảng cặp từ tiếng Việt (`engine/src/data/vi_pairs.bin`) đếm từ phụ đề tiếng Việt của bộ OpenSubtitles 2018 trên [OPUS](https://opus.nlpl.eu/) (phụ đề từ [opensubtitles.org](http://www.opensubtitles.org/); P. Lison, J. Tiedemann, *OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles*, LREC 2016) và câu tiếng Việt của Tatoeba; cách tạo lại: `engine/tests/gen_vi_pairs.py`. Danh sách viết tắt (`engine/src/data/vi_shorthand.txt`) do dự án tự soạn.

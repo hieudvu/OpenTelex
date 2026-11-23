@@ -15,7 +15,6 @@ enum Defaults {
         "Spelling": 1,
         "RestoreIfInvalidWord": 1,
         "vAllowConsonantZFWJ": 1,
-        "QuickTelex": 1,
         "UpperCaseFirstChar": 1,
         "vTempOffSpelling": 0,
         "vTempOffOpenKey": 0,
@@ -38,7 +37,7 @@ enum Defaults {
     /// Keys OpenKey (or an earlier OpenTelex) used that mean nothing now.
     private static let gone = ["NonFirstTime", "GrayIcon", "ShowUIOnStartup", "vShowIconOnDock",
                                "FreeMark", "CodeTable", "NSInitialToolTipDelay", "UpdateChannel",
-                               "vQuickStartConsonant", "vQuickEndConsonant"]
+                               "vQuickStartConsonant", "vQuickEndConsonant", "QuickTelex"]
 
     static func register() {
         let d = UserDefaults.standard

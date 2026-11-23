@@ -47,8 +47,9 @@ BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
     // (Orca and other web views put the hint in the value and repeat it as the description:
     // "Ask anything, @ to mention files, / for commands" with no placeholder attribute)
     NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
-    NSString *value = total >= 0 && total <= 2000 ? CopyAttr(field, kAXValueAttribute) : nil;
-    if ([value isKindOfClass:[NSString class]]) {
+    // (also when the field gives no character count: the hint can still be its value)
+    NSString *value = total <= 2000 ? CopyAttr(field, kAXValueAttribute) : nil;
+    if ([value isKindOfClass:[NSString class]] && value.length <= 2000) {
         NSString *shown = [value stringByTrimmingCharactersInSet:blank];
         for (NSString *name in @[@"AXPlaceholderValue", (__bridge NSString *)kAXDescriptionAttribute,
                                  (__bridge NSString *)kAXTitleAttribute, (__bridge NSString *)kAXHelpAttribute]) {

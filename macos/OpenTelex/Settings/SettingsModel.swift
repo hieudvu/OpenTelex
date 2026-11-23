@@ -102,7 +102,6 @@ final class SettingsModel: ObservableObject {
     @Published var spellCheck = true { didSet { store(spellCheck, "Spelling") { vCheckSpelling = $0; OnSpellCheckingChanged() } } }
     @Published var restoreInvalid = true { didSet { store(restoreInvalid, "RestoreIfInvalidWord") { vRestoreIfWrongSpelling = $0 } } }
     @Published var allowZFWJ = true { didSet { store(allowZFWJ, "vAllowConsonantZFWJ") { vAllowConsonantZFWJ = $0 } } }
-    @Published var quickTelex = true { didSet { store(quickTelex, "QuickTelex") { vQuickTelex = $0 } } }
     @Published var upperFirst = true { didSet { store(upperFirst, "UpperCaseFirstChar") { vUpperCaseFirstChar = $0 } } }
     @Published var tempOffSpelling = false { didSet { store(tempOffSpelling, "vTempOffSpelling") { vTempOffSpelling = $0 } } }
     @Published var tempOffEngine = false { didSet { store(tempOffEngine, "vTempOffOpenKey") { vTempOffOpenKey = $0 } } }
@@ -151,7 +150,6 @@ final class SettingsModel: ObservableObject {
         spellCheck = vCheckSpelling != 0
         restoreInvalid = vRestoreIfWrongSpelling != 0
         allowZFWJ = vAllowConsonantZFWJ != 0
-        quickTelex = vQuickTelex != 0
         upperFirst = vUpperCaseFirstChar != 0
         tempOffSpelling = vTempOffSpelling != 0
         tempOffEngine = vTempOffOpenKey != 0

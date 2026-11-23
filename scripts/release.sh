@@ -17,7 +17,8 @@ NOTES=""
 git rev-parse "v$VERSION" >/dev/null 2>&1 && { echo "!! tag v$VERSION already exists" >&2; exit 1; }
 command -v gh >/dev/null || { echo "!! gh not found" >&2; exit 1; }
 
-VERSION="$VERSION" scripts/build.sh
+# never a DevTools build (it logs keys)
+DEVTOOLS=0 VERSION="$VERSION" scripts/build.sh
 scripts/appcast.sh --version "$VERSION" ${NOTES:+--notes "$NOTES"}
 
 # The commit must be on GitHub; `gh release create --target` then makes the tag and the

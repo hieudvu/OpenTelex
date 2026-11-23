@@ -282,12 +282,6 @@ private struct TypingPane: View {
                 .disabled(!model.spellCheck)
                 Toggle("Cho phép phụ âm z, f, w, j", isOn: $model.allowZFWJ)
                     .disabled(!model.spellCheck)
-            }
-
-            Section("Gõ nhanh") {
-                Toggle(isOn: $model.quickTelex) {
-                    Described("Gõ nhanh phụ âm", "Ở đầu từ: cc → ch, gg → gi, kk → kh, nn → ng, qq → qu, pp → ph, tt → th")
-                }
                 Toggle("Viết hoa chữ cái đầu câu", isOn: $model.upperFirst)
             }
 

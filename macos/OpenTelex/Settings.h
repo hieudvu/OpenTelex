@@ -13,7 +13,6 @@ extern int vLanguage;               // 0 English, 1 Vietnamese
 extern int vInputType;              // 0 Telex, 2 Simple Telex 1, 3 Simple Telex 2 (1 was VNI)
 extern int vCheckSpelling;
 extern int vUseModernOrthography;   // oà, uý
-extern int vQuickTelex;             // cc=ch, gg=gi, kk=kh, nn=ng, qq=qu, pp=ph, tt=th (first key of a word)
 extern int vRestoreIfWrongSpelling;
 extern int vAllowConsonantZFWJ;
 extern int vUpperCaseFirstChar;

@@ -11,7 +11,7 @@
 #                 squircle with transparent corners (assets/app-icon/legacy.svg).
 #                 -> OpenTelexLegacy.icns            -> Info.plist CFBundleIconFile = OpenTelexLegacy
 #
-# The menu-bar template images (MenuBarVi / MenuBarEn) are compiled into the same Assets.car.
+# The menu-bar icon is drawn in code (StatusMenu.swift), not here.
 #
 # Outputs go to assets/app-icon/build/ and are committed, so CI does not need a browser.
 #
@@ -78,9 +78,9 @@ EOF
 iconutil -c icns "$ICONSET" -o "$OUT/OpenTelexLegacy.icns"
 echo "ok: $OUT/OpenTelexLegacy.icns"
 
-# --- Assets.car: .icon (Liquid Glass) + menu-bar templates ---------------------------
+# --- Assets.car: .icon (Liquid Glass) ---------------------------
 mkdir -p "$TMP/car"
-"$ACTOOL" "$SRC/Assets.xcassets" "$SRC/OpenTelex.icon" \
+"$ACTOOL" "$SRC/OpenTelex.icon" \
   --compile "$TMP/car" \
   --platform macosx \
   --minimum-deployment-target "$MIN_MACOS" \
@@ -100,7 +100,7 @@ echo "ok: $OUT/Assets.car"
 cat <<EOF
 ==> Done. In the app target:
     - add assets/app-icon/build/Assets.car and OpenTelexLegacy.icns to Copy Bundle Resources
-      (or add OpenTelex.icon + Assets.xcassets directly and let Xcode compile them)
+      (or add OpenTelex.icon directly and let Xcode compile them)
     - Info.plist: CFBundleIconName = OpenTelex, CFBundleIconFile = OpenTelexLegacy
     - LSMinimumSystemVersion = $MIN_MACOS
 EOF
