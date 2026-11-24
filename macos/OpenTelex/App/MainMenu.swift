@@ -17,7 +17,11 @@ enum MainMenu {
         app.addItem(item("Cài đặt…", #selector(AppDelegate.showSettings), ",", target: target))
         app.addItem(.separator())
         app.addItem(item("Ẩn OpenTelex", #selector(NSApplication.hide(_:)), "h"))
-        app.addItem(item("Thoát OpenTelex", #selector(NSApplication.terminate(_:)), "q"))
+        // ⌘Q by habit only closes the window: typing must go on. Quitting takes a click here or
+        // in the menu bar menu
+        app.addItem(item("Đóng cửa sổ", #selector(NSWindow.performClose(_:)), "q"))
+        app.addItem(.separator())
+        app.addItem(item("Thoát OpenTelex", #selector(NSApplication.terminate(_:))))
         main.addItem(submenu(app))
 
         let edit = NSMenu(title: "Sửa")
