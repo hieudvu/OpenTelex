@@ -59,6 +59,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let p = pane.flatMap(Pane.init(rawValue:)) {
             w.state.pane = p
         }
+        AppInfo.forget()
         SettingsModel.shared.load()
         // in the Dock (and ⌘Tab) while the window is open, like any app with a window
         NSApp.setActivationPolicy(.regular)

@@ -57,8 +57,8 @@ struct RememberedEntry: Identifiable, Hashable {
     var id: String { key }
     var bundleId: String { String(key.split(separator: "|", maxSplits: 1).first ?? "") }
     var host: String? { key.contains("|") ? String(key.split(separator: "|", maxSplits: 1)[1]) : nil }
-    var appName: String { OpenTelex.appName(bundleId) }
-    var title: String { host ?? appName }
+    @MainActor var appName: String { AppInfo.name(bundleId) }
+    @MainActor var title: String { host ?? appName }
 }
 
 @MainActor
@@ -211,16 +211,17 @@ final class SettingsModel: ObservableObject {
     ]
 
     func reloadRemembered() {
-        remembered = RememberedEntries().compactMap { e in
+        let entries = RememberedEntries().compactMap { e -> RememberedEntry? in
             guard e.count == 2, !e[0].isEmpty else { return nil }
             let entry = RememberedEntry(key: e[0], vietnamese: e[1] == "1")
             // only apps on this Mac (an old "UnknownApp" or a removed app means nothing here),
             // and no system pieces the person never types in as an app (login window, alerts)
             if Self.systemProcesses.contains(entry.bundleId) { return nil }
-            return appURL(entry.bundleId) == nil ? nil : entry
+            return AppInfo.url(entry.bundleId) == nil ? nil : entry
         }
         // sites first, then apps; each by name
         .sorted { ($0.host == nil ? 1 : 0, $0.title.lowercased()) < ($1.host == nil ? 1 : 0, $1.title.lowercased()) }
+        if entries != remembered { remembered = entries } // (the pane redraws only for a change)
     }
 
     func setRemembered(_ entry: RememberedEntry, _ vietnamese: Bool) {

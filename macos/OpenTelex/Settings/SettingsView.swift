@@ -389,6 +389,9 @@ private struct AppsPane: View {
     @ObservedObject var model: SettingsModel
     @State private var filter = ""
     @State private var confirmForget = false
+    @State private var showAll = false
+    /// A form builds every row at once: a long list starts short.
+    private static let few = 8
 
     private var shown: [RememberedEntry] {
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
@@ -396,6 +399,8 @@ private struct AppsPane: View {
     }
 
     var body: some View {
+        let shown = self.shown
+        let rows = showAll || !filter.isEmpty || shown.count <= Self.few + 2 ? shown : Array(shown.prefix(Self.few))
         Form {
             Section {
                 Toggle(isOn: $model.rememberPerApp) {
@@ -426,8 +431,11 @@ private struct AppsPane: View {
                             }
                         }
                     }
-                    ForEach(shown) { entry in
+                    ForEach(rows) { entry in
                         RememberedRow(entry: entry, model: model)
+                    }
+                    if rows.count < shown.count {
+                        Button("Hiện tất cả (\(shown.count))") { showAll = true }
                     }
                     if shown.isEmpty {
                         Text("Không có mục nào khớp “\(filter)”.").foregroundStyle(.secondary)
@@ -448,7 +456,7 @@ private struct AppsPane: View {
                 ForEach(model.excludedApps, id: \.self) { id in
                     HStack(spacing: 10) {
                         AppIcon(bundleId: id)
-                        Text(appName(id))
+                        Text(AppInfo.name(id))
                         Spacer()
                         Button("Bỏ") { model.setExcluded(id, false) }
                     }
@@ -496,22 +504,47 @@ private struct RememberedRow: View {
 private struct AppIcon: View {
     let bundleId: String
     var body: some View {
-        Image(nsImage: appIcon(bundleId))
+        Image(nsImage: AppInfo.icon(bundleId))
             .resizable()
             .frame(width: 22, height: 22)
     }
 }
 
-func appURL(_ bundleId: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) }
+/// What the system says of an app. Asking again for every row, sort and redraw made the pane
+/// slow: kept until the settings window is opened again (apps come and go).
+@MainActor
+enum AppInfo {
+    private static var urls: [String: URL?] = [:]
+    private static var names: [String: String] = [:]
+    private static var icons: [String: NSImage] = [:]
 
-func appName(_ bundleId: String) -> String {
-    guard let url = appURL(bundleId) else { return bundleId }
-    return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-}
+    static func forget() {
+        urls = [:]
+        names = [:]
+        icons = [:]
+    }
 
-func appIcon(_ bundleId: String) -> NSImage {
-    guard let url = appURL(bundleId) else { return NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage() }
-    return NSWorkspace.shared.icon(forFile: url.path)
+    static func url(_ id: String) -> URL? {
+        if let known = urls[id] { return known }
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        urls.updateValue(url, forKey: id)
+        return url
+    }
+
+    static func name(_ id: String) -> String {
+        if let known = names[id] { return known }
+        let name = url(id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
+        names[id] = name
+        return name
+    }
+
+    static func icon(_ id: String) -> NSImage {
+        if let known = icons[id] { return known }
+        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) }
+            ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+        icons[id] = icon
+        return icon
+    }
 }
 
 // MARK: - Tương thích
