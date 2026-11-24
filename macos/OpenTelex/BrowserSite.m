@@ -23,9 +23,11 @@ BOOL IsSiteAwareBrowser(NSString *bundleId) {
     return bundleId != nil && [Browsers() containsObject:bundleId];
 }
 
-static id CopyAttr(AXUIElementRef e, CFStringRef name) {
+/// `e` is an AXUIElement, passed as an object so ARC keeps it alive for the call (a bare
+/// AXUIElementRef is not retained: its element could be gone by the time it was asked).
+static id CopyAttr(id e, CFStringRef name) {
     CFTypeRef v = NULL;
-    if (AXUIElementCopyAttributeValue(e, name, &v) != kAXErrorSuccess) return nil;
+    if (AXUIElementCopyAttributeValue((__bridge AXUIElementRef)e, name, &v) != kAXErrorSuccess) return nil;
     return CFBridgingRelease(v);
 }
 
@@ -41,39 +43,46 @@ static NSString *HostOf(id value) {
     return url.port ? [NSString stringWithFormat:@"%@:%@", host, url.port] : host;
 }
 
-/// The first AXWebArea under `e` (breadth first, a bounded number of elements).
-static NSString *WebAreaHost(AXUIElementRef root) {
-    NSMutableArray *queue = [NSMutableArray arrayWithObject:(__bridge id)root];
-    for (int visited = 0; queue.count && visited < 400; visited++) {
-        AXUIElementRef e = (__bridge AXUIElementRef)queue.firstObject;
+/// The first AXWebArea under `root` (breadth first, a bounded number of elements, and a bounded
+/// time: this is the main thread, a busy browser must not hold up the keyboard).
+static NSString *WebAreaHost(id root) {
+    NSMutableArray *queue = [NSMutableArray arrayWithObject:root];
+    CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + 0.25;
+    for (int visited = 0; queue.count && visited < 400 && CFAbsoluteTimeGetCurrent() < end; visited++) {
+        id e = queue.firstObject;
         [queue removeObjectAtIndex:0];
+        AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)e, 0.1);
         if ([CopyAttr(e, kAXRoleAttribute) isEqual:@"AXWebArea"])
             return HostOf(CopyAttr(e, CFSTR("AXURL")));
         NSArray *children = CopyAttr(e, kAXChildrenAttribute);
-        if (children) [queue addObjectsFromArray:children];
+        if ([children isKindOfClass:[NSArray class]]) [queue addObjectsFromArray:children];
     }
     return nil;
 }
 
 NSString *FrontBrowserHost(NSRunningApplication *app) {
     if (!IsSiteAwareBrowser(app.bundleIdentifier)) return nil;
-    AXUIElementRef ax = AXUIElementCreateApplication(app.processIdentifier);
+    id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     if (!ax) return nil;
-    AXUIElementSetMessagingTimeout(ax, 0.15);
+    AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
     // Chromium builds its accessibility tree only for assistive apps that ask
     static NSMutableSet *asked;
     if (!asked) asked = [NSMutableSet set];
     if (![asked containsObject:@(app.processIdentifier)]) {
-        AXUIElementSetAttributeValue(ax, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
+        AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
         [asked addObject:@(app.processIdentifier)];
     }
     NSString *host = nil;
-    id window = CopyAttr(ax, kAXFocusedWindowAttribute) ?: [CopyAttr(ax, kAXWindowsAttribute) firstObject];
-    if (window) {
-        // the window's document is the tab's URL (Safari and Chromium); else find the page itself
-        id doc = CopyAttr((__bridge AXUIElementRef)window, kAXDocumentAttribute);
-        host = doc ? HostOf(doc) : WebAreaHost((__bridge AXUIElementRef)window);
+    id window = CopyAttr(ax, kAXFocusedWindowAttribute);
+    if (!window) {
+        id windows = CopyAttr(ax, kAXWindowsAttribute);
+        window = [windows isKindOfClass:[NSArray class]] ? [windows firstObject] : nil;
     }
-    CFRelease(ax);
+    if (window) {
+        AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)window, 0.15);
+        // the window's document is the tab's URL (Safari and Chromium); else find the page itself
+        id doc = CopyAttr(window, kAXDocumentAttribute);
+        host = doc ? HostOf(doc) : WebAreaHost(window);
+    }
     return host;
 }

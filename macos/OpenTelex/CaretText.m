@@ -5,38 +5,44 @@
 #import "CaretText.h"
 #import <ApplicationServices/ApplicationServices.h>
 
-static id CopyAttr(AXUIElementRef e, CFStringRef name) {
+/// `e` is an AXUIElement, passed as an object so ARC keeps it alive for the call (a bare
+/// AXUIElementRef is not retained: its element could be gone by the time it was asked).
+static id CopyAttr(id e, CFStringRef name) {
     CFTypeRef v = NULL;
-    if (AXUIElementCopyAttributeValue(e, name, &v) != kAXErrorSuccess) return nil;
+    if (AXUIElementCopyAttributeValue((__bridge AXUIElementRef)e, name, &v) != kAXErrorSuccess) return nil;
     return CFBridgingRelease(v);
+}
+
+/// The attribute if it is text: another app may answer with anything.
+static NSString *CopyText(id e, CFStringRef name) {
+    id v = CopyAttr(e, name);
+    return [v isKindOfClass:[NSString class]] ? v : nil;
 }
 
 BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
     *before = nil;
     *after = nil;
-    AXUIElementRef system = AXUIElementCreateSystemWide();
-    AXUIElementSetMessagingTimeout(system, 0.05);
+    id system = CFBridgingRelease(AXUIElementCreateSystemWide());
+    AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)system, 0.05);
     id focused = CopyAttr(system, kAXFocusedUIElementAttribute);
-    CFRelease(system);
     if (!focused) return NO;
-    AXUIElementRef field = (__bridge AXUIElementRef)focused;
-    AXUIElementSetMessagingTimeout(field, 0.05);
+    AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)focused, 0.05);
 
-    NSString *role = CopyAttr(field, kAXRoleAttribute);
-    NSString *subrole = CopyAttr(field, kAXSubroleAttribute);
+    NSString *role = CopyText(focused, kAXRoleAttribute);
+    NSString *subrole = CopyText(focused, kAXSubroleAttribute);
     if ([subrole isEqualToString:(__bridge NSString *)kAXSecureTextFieldSubrole]) return NO;
     if (![role isEqualToString:(__bridge NSString *)kAXTextFieldRole] &&
         ![role isEqualToString:(__bridge NSString *)kAXTextAreaRole] &&
         ![role isEqualToString:(__bridge NSString *)kAXComboBoxRole] &&
         ![role isEqualToString:@"AXSearchField"]) return NO;
 
-    id rangeValue = CopyAttr(field, kAXSelectedTextRangeAttribute);
+    id rangeValue = CopyAttr(focused, kAXSelectedTextRangeAttribute);
     CFRange caret;
-    if (!rangeValue || !AXValueGetValue((__bridge AXValueRef)rangeValue, kAXValueTypeCFRange, &caret) || caret.length != 0)
+    if (!rangeValue || CFGetTypeID((__bridge CFTypeRef)rangeValue) != AXValueGetTypeID() || !AXValueGetValue((__bridge AXValueRef)rangeValue, kAXValueTypeCFRange, &caret) || caret.length != 0 || caret.location < 0)
         return NO;
 
-    NSNumber *count = CopyAttr(field, kAXNumberOfCharactersAttribute);
-    CFIndex total = count ? count.integerValue : -1;
+    id count = CopyAttr(focused, kAXNumberOfCharactersAttribute);
+    CFIndex total = [count isKindOfClass:[NSNumber class]] ? [count integerValue] : -1;
     // an empty field: some apps (Electron, web views) report its grey placeholder ("Ask
     // anything…") as its text, which would look like a word right after the cursor
     if (total == 0) {
@@ -48,12 +54,12 @@ BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
     // "Ask anything, @ to mention files, / for commands" with no placeholder attribute)
     NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
     // (also when the field gives no character count: the hint can still be its value)
-    NSString *value = total <= 2000 ? CopyAttr(field, kAXValueAttribute) : nil;
+    NSString *value = total <= 2000 ? CopyAttr(focused, kAXValueAttribute) : nil;
     if ([value isKindOfClass:[NSString class]] && value.length <= 2000) {
         NSString *shown = [value stringByTrimmingCharactersInSet:blank];
         for (NSString *name in @[@"AXPlaceholderValue", (__bridge NSString *)kAXDescriptionAttribute,
                                  (__bridge NSString *)kAXTitleAttribute, (__bridge NSString *)kAXHelpAttribute]) {
-            NSString *hint = CopyAttr(field, (__bridge CFStringRef)name);
+            NSString *hint = CopyAttr(focused, (__bridge CFStringRef)name);
             if (shown.length == 0 || ([hint isKindOfClass:[NSString class]] &&
                                       [[hint stringByTrimmingCharactersInSet:blank] isEqualToString:shown])) {
                 *before = @"";
@@ -68,13 +74,13 @@ BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
         CFRange want = CFRangeMake(start, MIN(total, caret.location + 32) - start);
         AXValueRef param = AXValueCreate(kAXValueTypeCFRange, &want);
         CFTypeRef s = NULL;
-        if (AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute, param, &s) == kAXErrorSuccess)
+        if (AXUIElementCopyParameterizedAttributeValue((__bridge AXUIElementRef)focused, kAXStringForRangeParameterizedAttribute, param, &s) == kAXErrorSuccess)
             text = CFBridgingRelease(s);
         CFRelease(param);
     }
     if (![text isKindOfClass:[NSString class]]) {
         // no ranged reads: the whole value, if it is not huge
-        NSString *value = CopyAttr(field, kAXValueAttribute);
+        NSString *value = CopyAttr(focused, kAXValueAttribute);
         if (![value isKindOfClass:[NSString class]] || value.length > 200000 || (NSUInteger)caret.location > value.length) return NO;
         NSUInteger end = MIN(value.length, (NSUInteger)caret.location + 32);
         text = [value substringWithRange:NSMakeRange(start, end - start)];

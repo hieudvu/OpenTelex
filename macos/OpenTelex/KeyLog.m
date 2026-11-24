@@ -47,7 +47,7 @@ static NSFileHandle *FileFor(NSString *day) {
     static NSFileHandle *handle;
     static NSString *openDay;
     if (handle && [openDay isEqualToString:day]) return handle;
-    [handle closeFile];
+    [handle closeAndReturnError:nil];
     handle = nil;
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *dir = KeyLogFolder();
@@ -73,7 +73,7 @@ static NSFileHandle *FileFor(NSString *day) {
         if (m && -m.timeIntervalSinceNow > 7 * 86400) [fm removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
     }
     handle = [NSFileHandle fileHandleForWritingAtPath:path];
-    [handle seekToEndOfFile];
+    [handle seekToEndReturningOffset:nil error:nil];
     openDay = day;
     return handle;
 }
@@ -94,7 +94,7 @@ void KeyLogLine(NSString *format, ...) {
             timeF.dateFormat = @"HH:mm:ss.SSS";
         }
         NSString *line = [NSString stringWithFormat:@"%@  %-28@  %@\n", [timeF stringFromDate:now], app, msg];
-        [FileFor([dayF stringFromDate:now]) writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+        [FileFor([dayF stringFromDate:now]) writeData:[line dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES] ?: NSData.data error:nil]; // (never throws: a full disk)
     });
 }
 

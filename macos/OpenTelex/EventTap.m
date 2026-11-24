@@ -369,11 +369,11 @@ static void EngineInit(void) {
     _options = CurrentOptions();
     ot_engine_set_options(_engine, &_options);
 
-    NSData *data = [[NSUserDefaults standardUserDefaults] objectForKey:@"smartSwitchKey"];
+    NSData *data = [[NSUserDefaults standardUserDefaults] dataForKey:@"smartSwitchKey"];
     if (_appMemory) ot_app_memory_free(_appMemory);
     _appMemory = ot_app_memory_new(data.bytes, data.length);
 
-    NSData *learned = [[NSUserDefaults standardUserDefaults] objectForKey:@"Learned"];
+    NSData *learned = [[NSUserDefaults standardUserDefaults] dataForKey:@"Learned"];
     ot_engine_learned_load(_engine, learned.bytes, learned.length);
     ot_engine_learned_set_day(_engine, Today());
     SaveLearnedIfChanged();
@@ -385,6 +385,11 @@ static void EngineInit(void) {
 static void PostKey(CGKeyCode code, CGEventFlags flags) {
     CGEventRef down = CGEventCreateKeyboardEvent(myEventSource, code, true);
     CGEventRef up = CGEventCreateKeyboardEvent(myEventSource, code, false);
+    if (!down || !up) { // (the system gives none: out of resources)
+        if (down) CFRelease(down);
+        if (up) CFRelease(up);
+        return;
+    }
     CGEventSetFlags(down, flags);
     CGEventSetFlags(up, flags);
     CGEventTapPostEvent(_proxy, down);
@@ -398,6 +403,11 @@ static void SendString(const UniChar *chars, int count) {
         int n = MIN(MAX_CHARS_PER_EVENT, count - start);
         CGEventRef down = CGEventCreateKeyboardEvent(myEventSource, 0, true);
         CGEventRef up = CGEventCreateKeyboardEvent(myEventSource, 0, false);
+        if (!down || !up) {
+            if (down) CFRelease(down);
+            if (up) CFRelease(up);
+            return;
+        }
         CGEventKeyboardSetUnicodeString(down, n, chars + start);
         CGEventKeyboardSetUnicodeString(up, n, chars + start);
         CGEventTapPostEvent(_proxy, down);
@@ -420,7 +430,7 @@ static void SendEmptyCharacter(void) {
 static void SendShiftAndLeftArrow(void) {
     CGEventRef probe = CGEventCreateKeyboardEvent(myEventSource, kVK_LeftArrow, true);
     CGEventFlags flags = CGEventGetFlags(probe) | kCGEventFlagMaskShift;
-    CFRelease(probe);
+    if (probe) CFRelease(probe);
     PostKey(kVK_LeftArrow, flags);
 }
 
