@@ -94,19 +94,27 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// filled with "V" knocked out for Vietnamese, outlined with "E" for English. A template:
     /// the bar tints it.
     private static func icon(_ text: String, filled: Bool) -> NSImage {
-        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
-        let width = ceil((text as NSString).size(withAttributes: attrs).width)
+        // capitals 9 pt high: the edges fall on whole pixels on a Retina screen
+        let base = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let font = NSFont.systemFont(ofSize: 12 * 9 / base.capHeight, weight: .semibold)
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
             let line: CGFloat = 1
             let box = NSBezierPath(roundedRect: filled ? rect : rect.insetBy(dx: line / 2, dy: line / 2), xRadius: 4, yRadius: 4)
             NSColor.black.set()
             if filled { box.fill() } else { box.lineWidth = line; box.stroke() }
-            let cg = NSGraphicsContext.current?.cgContext
-            if filled { cg?.setBlendMode(.destinationOut) } // the text cut out of the box
-            let y = ((rect.height - font.capHeight) / 2 + font.descender).rounded() // caps centred
-            (text as NSString).draw(at: NSPoint(x: (rect.width - width) / 2, y: y), withAttributes: attrs)
-            cg?.setBlendMode(.normal)
+            // the letter's outline itself is centred, not its line box (side bearings, rounding)
+            var chars = Array(text.utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: chars.count)
+            CTFontGetGlyphsForCharacters(font, &chars, &glyphs, chars.count)
+            guard let glyph = glyphs.first, let path = CTFontCreatePathForGlyph(font, glyph, nil) else { return true }
+            let b = path.boundingBoxOfPath
+            cg.saveGState()
+            if filled { cg.setBlendMode(.destinationOut) } // the letter cut out of the box
+            cg.translateBy(x: rect.midX - b.midX, y: rect.midY - b.midY)
+            cg.addPath(path)
+            cg.fillPath()
+            cg.restoreGState()
             return true
         }
         image.isTemplate = true
