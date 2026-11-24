@@ -170,7 +170,8 @@ defaults	ddi xe bus 	đi xe bú
 # keys that make a real word ("vij" is vị) are fixed only after the word they were repaired after
 defaults	ddax vij <<<bij ddax vij <<<bij ddax vij mufi vij vij 	đã bị đã bị đã bị mùi vị vị 
 # a Backspace-twice undo that the person then retypes teaches nothing ("ex" stays English)
-defaults	ex <<<sex ex <<<sex ex <<<sex ex 	sẽ sẽ sẽ ex 
+# (each on its own line: right after a Vietnamese word two letters are Vietnamese)
+defaults	ex <<<sex\nex <<<sex\nex <<<sex\nex 	sẽ\nSẽ\nSẽ\nEx 
 # the cursor put after a word already on screen ({…}): a tone or mark key changes that word
 defaults	{giua}x 	giũa 
 defaults	{giua}wx 	giữa 
@@ -876,3 +877,49 @@ defaults	terraform 	terraform
 defaults	treeen 	trên 
 defaults	dddl 	ddl 
 defaults	dddl\n	ddl\n
+# Vietnamese in backticks is Vietnamese; English and code in backticks stay as typed
+defaults	`tooi or `	`tôi ỏ `
+defaults	ok `cais nayf` 	ok `cái này` 
+defaults	`max` 	`max` 
+defaults	`os.path.join` 	`os.path.join` 
+# two letters right after a Vietnamese word are Vietnamese
+defaults	tooi or 	tôi ỏ 
+defaults	file or folder 	file or folder 
+# typing Vietnamese, Vietnamese first: right after a Vietnamese word a common Vietnamese
+# word wins over the English keys; an English word next takes it back
+defaults	tooi this 	tôi thí 
+defaults	tooi this nghieemj 	tôi thí nghiệm 
+# (a tone key before the last letter is how English is typed: "last" stays, "lats" is lát)
+defaults	cais lats nhes	cái lát nhé
+defaults	cais last nhes	cái last nhé
+defaults	cais last commit 	cái last commit 
+defaults	tooi too 	tôi tô 
+defaults	dungf this function 	dùng this function 
+defaults	cais test nayf 	cái test này 
+# English kept against a Vietnamese word, undone once with Backspace twice: learned at once,
+# after digits or signs a common Vietnamese word comes first; Backspace twice gives the English keys
+defaults	1/2 too << 	1/2 too 
+# Vietnamese first at the start of a line or after digits and signs, for a common word; an English word next takes it back
+defaults	1/2 too 	1/2 tô 
+defaults	1/2 too)	1/2 tô)
+defaults	too bad 	too bad 
+defaults	import numpy as np 	import numpy as np 
+# Backspace cut a word to plain letters and it was typed on: still code/English ("this." ⌫ "his[")
+defaults	p = p * this<<his[	p = p * this[
+defaults	p = p * this.;<<<<his[	p = p * this[
+# two English letters typed the wrong way round: one swap to a common English word, and only one
+defaults	reutrn 	return 
+defaults	fucntion 	function 
+defaults	Teh 	The 
+defaults	reutrn << 	reutrn 
+defaults	adn 	adn 
+defaults	fmt 	fmt 
+# a vowel typed twice in keys that are no word: the English word ("deev" is dev), never a file name
+defaults	cos deev 	có dev 
+defaults	report_final.docx 	report_final.docx 
+# an English word next never makes the one before Vietnamese; two tone keys after an English word are its letters
+defaults	this is a test 	this is a test 
+defaults	is it ok 	is it ok 
+defaults	this nghieemj 	thí nghiệm 
+defaults	the cars 	the cars 
+defaults	tooi cars 	tôi cá 

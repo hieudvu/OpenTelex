@@ -318,7 +318,7 @@ pub fn english_margin(raw: &str, shown: &[char], lean: f32, opts: &Options, styl
 /// How unlikely a Vietnamese typist is to have typed `shown` as `raw`. Most put the tone key
 /// last ("lits", not "list") and double a vowel straight away ("maang", not "manga"); an
 /// English word just happens to have those letters there.
-fn unusual_order(raw: &str, shown: &[char], style: &Style) -> f32 {
+pub fn unusual_order(raw: &str, shown: &[char], style: &Style) -> f32 {
     let (early, late) = typing_order(raw, shown);
     let mut cost = 0.0;
     if early == Some(true) {
@@ -341,6 +341,14 @@ fn tone_replaced_later(raw: &str) -> bool {
     let Some(v) = k.iter().position(|c| b"aeiouy".contains(c)) else { return false };
     let tones: Vec<usize> = (v + 1..k.len()).filter(|&i| b"sfrxj".contains(&k[i])).collect();
     tones.windows(2).any(|w| w[1] > w[0] + 1 && k[w[0]] != k[w[1]])
+}
+
+/// What two different tone keys ending `raw` ("cars": cả, then cá) say for the English word.
+pub fn tone_put_right(raw: &str) -> f32 {
+    match raw.as_bytes() {
+        [.., a, b] if a != b && b"sfrxj".contains(a) && b"sfrxj".contains(b) => param(EN_ORDER),
+        _ => 0.0,
+    }
 }
 
 /// For keys `raw` that came out `shown`: whether the tone key came before the last key, and
