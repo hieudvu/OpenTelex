@@ -24,6 +24,11 @@ void OTSetLanguage(int vietnamese);
 /// Implemented by the app: vLanguage changed (by the person, or for the front app or site).
 void OTLanguageDidChange(void);
 
+/// While the settings record a new switch key: the tap hands every key down here and to no one
+/// else (the old switch key, or another app's shortcut, would take it first), and leaves the
+/// modifier keys alone. Only while OpenTelex is the active app. nil: typing as usual.
+void OTRecordKeys(void (^_Nullable onKeyDown)(NSEvent *));
+
 /// Start a new word (the cursor may have moved).
 void RequestNewSession(void);
 /// Pick up a changed spelling option at once.

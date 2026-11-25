@@ -736,6 +736,14 @@ static CGEventRef ResumeWordAtCaret(CGEventRef event, bool shift, bool capsLock,
 
 #pragma mark - Event tap callback
 
+static void (^_recordKeys)(NSEvent *) = nil;
+
+void OTRecordKeys(void (^onKeyDown)(NSEvent *)) {
+    _recordKeys = [onKeyDown copy];
+    _lastFlag = 0;
+    _hasJustUsedHotKey = false;
+}
+
 static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
     // macOS turns a slow tap off; turn it back on
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
@@ -746,6 +754,14 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     // our own events
     if (CGEventGetIntegerValueField(event, kCGEventSourceStateID) == CGEventSourceGetSourceStateID(myEventSource)) {
         return event;
+    }
+
+    if (_recordKeys && NSApp.active) {
+        if (type != kCGEventKeyDown) return event;
+        NSEvent *key = [NSEvent eventWithCGEvent:event];
+        // after the callback: what it shows must not hold the key up
+        dispatch_async(dispatch_get_main_queue(), ^{ if (key && _recordKeys) _recordKeys(key); });
+        return NULL;
     }
 
     _flag = CGEventGetFlags(event);
