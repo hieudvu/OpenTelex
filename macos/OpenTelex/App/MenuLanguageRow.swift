@@ -16,7 +16,7 @@ private struct LanguageRow: View {
                 .toggleStyle(MenuSwitchStyle())
                 .labelsHidden()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .frame(width: 240, height: 32)
     }
 }

@@ -18,12 +18,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private lazy var siteView = MenuChoiceView(title: "") { [weak self] in self?.rememberSite() }
     private var observer: NSObjectProtocol?
     #if OPENTELEX_DEVTOOLS
-    private let keyLogItem = NSMenuItem(title: "Ghi log phím (DevTools)", action: nil, keyEquivalent: "")
+    private lazy var keyLogView = MenuChoiceView(title: "Ghi log phím (DevTools)") { KeyLogSetEnabled(!KeyLogEnabled()) }
     #endif
 
     override init() {
         super.init()
         menu.autoenablesItems = false
+        menu.showsStateColumn = false // ticks are on the right (MenuChoiceView)
         menu.delegate = self
 
         let language = NSMenuItem()
@@ -39,6 +40,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         // the Telex kind is set once and left alone: tucked in a submenu, tick on the right
         let types = NSMenu()
         types.autoenablesItems = false
+        types.showsStateColumn = false
         types.delegate = self
         for type in InputType.allCases {
             let view = MenuChoiceView(title: type.title) { Settings.setInputType(type.rawValue) }
@@ -59,8 +61,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         #if OPENTELEX_DEVTOOLS
         // DevTools build (make b): the key log, for reading a typing bug back afterwards
         menu.addItem(.separator())
-        keyLogItem.target = self
-        keyLogItem.action = #selector(toggleKeyLog)
+        let keyLogItem = NSMenuItem()
+        keyLogItem.view = keyLogView
         menu.addItem(keyLogItem)
         let open = NSMenuItem(title: "Mở thư mục log phím", action: #selector(openKeyLog), keyEquivalent: "")
         open.target = self
@@ -124,7 +126,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === self.menu else { return }
         #if OPENTELEX_DEVTOOLS
-        keyLogItem.state = KeyLogEnabled() ? .on : .off
+        keyLogView.isChosen = KeyLogEnabled()
         #endif
         CheckFrontSite() // the status menu does not take focus: the browser is still in front
         updateSite()
@@ -147,14 +149,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         DispatchQueue.main.async {
             self.typeViews.values.forEach { $0.needsDisplay = true }
             self.siteView.needsDisplay = true
+            #if OPENTELEX_DEVTOOLS
+            self.keyLogView.needsDisplay = true
+            #endif
         }
     }
 
     #if OPENTELEX_DEVTOOLS
-    @objc private func toggleKeyLog() {
-        KeyLogSetEnabled(!KeyLogEnabled())
-    }
-
     @objc private func openKeyLog() {
         let folder = KeyLogFolder()
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
