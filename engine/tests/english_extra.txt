@@ -18,3 +18,5 @@ widget wifi workflow workshop zoom
 # "tokio" tôi, "serde" để, "tmux" mũ) or a doubled letter was taken out of ("errno", "isset")
 asus bufio choco chown conf cors cron crontab dask ddos deps dist errno gif gifs hsts inf isset lexer
 miro msi napas nuxt orm rsa serde sso terraform tmux tokio tox uri usr var waf
+# developer words whose doubled key is taken back in mid-word ("currsor", "marrkdown")
+cursor cursors dropdown firmware frameworks javascript markdown markup navbar reddit toolbar typescript webhook worktree worktrees

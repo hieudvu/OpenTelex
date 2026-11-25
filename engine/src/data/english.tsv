@@ -8912,6 +8912,8 @@ curse	23.3
 cursed	10.2
 curses	2.13
 cursing	2.17
+cursor	5
+cursors	5
 cursory	0.832
 curt	1.69
 curtain	8.79
@@ -11167,6 +11169,7 @@ droop	0.324
 drooping	0.389
 droopy	0.4
 drop	117
+dropdown	5
 droplets	1.26
 dropout	1.2
 dropouts	0.457
@@ -13663,6 +13666,7 @@ firmer	0.933
 firmly	10
 firmness	0.631
 firms	24
+firmware	5
 firs	0.589
 first	1.29e+03
 firstborn	0.856
@@ -14317,6 +14321,7 @@ frame	38
 framed	7.94
 frames	10.2
 framework	19.5
+frameworks	5
 framing	3.8
 frampton	0.447
 fran	6.04
@@ -19386,6 +19391,7 @@ jaundice	0.513
 jaunt	0.398
 jaunty	0.483
 java	10
+javascript	5
 javelin	0.794
 javi	1.32
 javier	5.55
@@ -22537,6 +22543,7 @@ maritime	9.12
 marius	2
 marjorie	3.76
 mark	112
+markdown	5
 marked	31.6
 marker	7.41
 markers	5.25
@@ -22555,6 +22562,7 @@ marks	30.9
 marksman	0.768
 marksmanship	0.372
 marksmen	0.316
+markup	5
 markus	1.36
 marky	0.512
 marla	1.53
@@ -24531,6 +24539,7 @@ navajo	1.78
 naval	17.4
 navarre	0.525
 navarro	1.12
+navbar	5
 nave	1.15
 navel	1.02
 navigate	4.79
@@ -29779,6 +29788,7 @@ redcoats	0.359
 redder	0.287
 redding	1.07
 reddish	2.45
+reddit	5
 reddy	1.71
 redecorate	0.608
 redecorated	0.392
@@ -37308,6 +37318,7 @@ too	1.41e+03
 toodles	0.403
 took	357
 tool	36.3
+toolbar	5
 toolbox	0.977
 tools	38.9
 toon	1.07
@@ -38176,6 +38187,7 @@ tyne	1.48
 type	186
 typed	3.31
 types	70.8
+typescript	5
 typewriter	3.33
 typewriters	0.513
 typhoid	0.956
@@ -39933,6 +39945,7 @@ webber	2.24
 webbing	0.562
 webcam	3.09
 weber	3.98
+webhook	5
 webs	1.2
 website	123
 websites	15.8
@@ -40626,6 +40639,8 @@ works	195
 workshop	14.1
 workshops	7.59
 workspace	0.708
+worktree	5
+worktrees	5
 workup	0.534
 world	776
 worldly	2.19

@@ -624,6 +624,9 @@ defaults	curr_id 	curr_id
 defaults	self.assertEqual 	self.assertEqual 
 defaults	terraform 	terraform 
 defaults	offboard 	offboard 
+defaults	marrkdown 	markdown 
+defaults	currsor 	cursor 
+defaults	currsors 	cursors 
 defaults	isset 	isset 
 defaults	errno 	errno 
 defaults	sessionid 	sessionid 
