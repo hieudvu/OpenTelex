@@ -65,13 +65,8 @@ NSString *FrontBrowserHost(NSRunningApplication *app) {
     id ax = CFBridgingRelease(AXUIElementCreateApplication(app.processIdentifier));
     if (!ax) return nil;
     AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)ax, 0.15);
-    // Chromium builds its accessibility tree only for assistive apps that ask
-    static NSMutableSet *asked;
-    if (!asked) asked = [NSMutableSet set];
-    if (![asked containsObject:@(app.processIdentifier)]) {
-        AXUIElementSetAttributeValue((__bridge AXUIElementRef)ax, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
-        [asked addObject:@(app.processIdentifier)];
-    }
+    // No accessibility flag is written: AXManualAccessibility is Electron's switch (Edge answers
+    // "unsupported"), and a browser may keep such a mode on until it quits.
     NSString *host = nil;
     id window = CopyAttr(ax, kAXFocusedWindowAttribute);
     if (!window) {

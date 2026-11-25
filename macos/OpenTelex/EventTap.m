@@ -141,11 +141,25 @@ static void SaveAppMemory(void) {
 static NSString *_frontHost = nil;   // site in the front browser tab (vRememberPerSite), or nil
 static BOOL _frontExcluded = NO;     // the front app is in "Không bao giờ gõ tiếng Việt"
 
+/// A mouse button is down: a window, a tab or text may be being dragged. The browser is not asked
+/// about its page then: reading the page is a synchronous call into the browser's main thread.
+static BOOL MouseButtonDown(void) {
+    return CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft) ||
+           CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonRight);
+}
+
 static void QueryFrontMostApp(void) {
     NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
     if ([app.bundleIdentifier isEqualToString:NSBundle.mainBundle.bundleIdentifier]) return;
-    _frontMostApp = app.bundleIdentifier ?: (app.localizedName ?: @"UnknownApp");
-    _frontHost = vUseSmartSwitchKey && vRememberPerSite ? FrontBrowserHost(app) : nil;
+    NSString *bundle = app.bundleIdentifier ?: (app.localizedName ?: @"UnknownApp");
+    BOOL sameApp = [bundle isEqualToString:_frontMostApp];
+    _frontMostApp = bundle;
+    if (!vUseSmartSwitchKey || !vRememberPerSite)
+        _frontHost = nil;
+    else if (!MouseButtonDown())
+        _frontHost = FrontBrowserHost(app);
+    else if (!sameApp) // clicked to the front: the 1 s check reads its site after the button is up
+        _frontHost = nil;
     _frontExcluded = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"ExcludedApps"] containsObject:_frontMostApp];
 }
 
@@ -183,6 +197,7 @@ void CheckFrontSite(void) {
         _frontHost = nil;
         return;
     }
+    if (MouseButtonDown()) return; // the 1 s check reads it once the button is up
     NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
     if (![app.bundleIdentifier isEqualToString:_frontMostApp]) return;
     NSString *host = FrontBrowserHost(app);
@@ -815,8 +830,7 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
         RecordTypedKey(event, _keycode, _flag);
 
     if (type != kCGEventKeyDown && type != kCGEventKeyUp &&
-        type != kCGEventLeftMouseDown && type != kCGEventRightMouseDown &&
-        type != kCGEventLeftMouseDragged && type != kCGEventRightMouseDragged)
+        type != kCGEventLeftMouseDown && type != kCGEventRightMouseDown)
         return event;
 
     _proxy = proxy;
@@ -911,8 +925,9 @@ bool OTEventTapStart(void) {
     if (!_engine) EngineInit();
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
                        CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventLeftMouseDown) |
-                       CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventLeftMouseDragged) |
-                       CGEventMaskBit(kCGEventRightMouseDragged);
+                       CGEventMaskBit(kCGEventRightMouseDown);
+    // Not the dragged events: the press already started a new word, and an active tap holds every
+    // event until this app's main thread answers.
     _tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, TapCallback, NULL);
     if (!_tap) return false;
     _tapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, _tap, 0);
