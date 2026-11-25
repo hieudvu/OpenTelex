@@ -30,7 +30,7 @@ b:
 # quits any OpenTelex (dev or installed), replaces /Applications/OpenTelex.app, opens it
 install:
 	@test -d "$(RELEASE_APP)" || { echo "no Release build: run make b"; exit 1; }
-	-@pkill -x OpenTelex; sleep 0.5
+	-@pkill -x OpenTelex; for i in {1..40}; do pgrep -x OpenTelex >/dev/null || break; sleep 0.1; done
 	rm -rf /Applications/OpenTelex.app
 	ditto "$(RELEASE_APP)" /Applications/OpenTelex.app
 	open /Applications/OpenTelex.app
@@ -48,7 +48,7 @@ dev: project
 	$(MAKE) run
 
 run:
-	-@pkill -x OpenTelex; sleep 0.5
+	-@pkill -x OpenTelex; for i in {1..40}; do pgrep -x OpenTelex >/dev/null || break; sleep 0.1; done
 	open "$(DEV_APP)"
 
 icons:

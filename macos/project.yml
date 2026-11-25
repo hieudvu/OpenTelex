@@ -28,6 +28,12 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
+          - LaunchAgents
+      - path: OpenTelex/LaunchAgents/dev.hieuvd.opentelex.agent.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
       - path: ../assets/app-icon/build/Assets.car
         buildPhase: resources
       - path: ../assets/app-icon/build/OpenTelexLegacy.icns

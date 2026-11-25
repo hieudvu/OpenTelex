@@ -5,7 +5,6 @@
 //
 
 import AppKit
-import ServiceManagement
 import Sparkle
 
 extension Notification.Name {
@@ -28,13 +27,7 @@ enum Settings {
 
     static func setOpenAtLogin(_ on: Bool) {
         UserDefaults.standard.set(on ? 1 : 0, forKey: "RunOnStartup")
-        let service = SMAppService.mainApp
-        do {
-            if on, service.status != .enabled { try service.register() }
-            if !on, service.status == .enabled { try service.unregister() }
-        } catch {
-            NSLog("OpenTelex: login item: \(error)")
-        }
+        LaunchAgent.apply()
     }
 
     static func resetToDefaults() {
@@ -62,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static private(set) weak var shared: AppDelegate?
 
     private(set) var updater: SPUStandardUpdaterController!
+    private var claimed = false
     private var statusMenu: StatusMenu?
     private var permissionTimer: Timer?
     private var siteTimer: Timer?
@@ -79,24 +73,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // one OpenTelex per person
-        let me = NSRunningApplication.current
-        if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-            .contains(where: { $0.processIdentifier != me.processIdentifier }) {
+        Defaults.register()
+        // one OpenTelex per person, run by launchd when it may be
+        guard LaunchAgent.claim(), LaunchAgent.started() else {
             NSApp.terminate(nil)
             return
         }
-
-        Defaults.register()
+        claimed = true
         OTLoadSettings()
 
         updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         updater.updater.automaticallyChecksForUpdates = UserDefaults.standard.integer(forKey: "DontCheckUpdate") == 0
-        Settings.setOpenAtLogin(UserDefaults.standard.integer(forKey: "RunOnStartup") != 0)
+        LaunchAgent.apply()
 
         statusMenu = StatusMenu()
         watchWorkspace()
         startTyping()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if claimed { LaunchAgent.willTerminate() } // not a copy that only made way for another
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

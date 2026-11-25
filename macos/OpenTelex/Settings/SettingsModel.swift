@@ -6,7 +6,6 @@
 
 import AppKit
 import Combine
-import ServiceManagement
 import UniformTypeIdentifiers
 
 enum InputType: Int32, CaseIterable, Identifiable {
@@ -141,7 +140,7 @@ final class SettingsModel: ObservableObject {
         vietnamese = vLanguage == 1
         switchKey = vSwitchKeyStatus & ~0x8000
         beep = vSwitchKeyStatus & 0x8000 != 0
-        openAtLogin = SMAppService.mainApp.status == .enabled
+        openAtLogin = LaunchAgent.isOn
         checkUpdates = defaults.integer(forKey: "DontCheckUpdate") == 0
         accessibility = AXIsProcessTrusted()
         menuBarIcon = defaults.integer(forKey: "MenuBarIcon")
