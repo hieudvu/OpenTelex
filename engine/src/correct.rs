@@ -760,6 +760,157 @@ pub fn pair_lean_vi(a: &str, b: &str) -> f32 {
     param(VI_PAIR) * vietnamese_pair(a, b).min(param(VI_PAIR_MAX))
 }
 
+/// Fix a lowercase English typo one keyboard slip away from a common English word
+/// ("reutrn" -> "return", "funtion" -> "function", "probllem" -> "problem", "thst" -> "that").
+/// Strict on short words so abbreviations, code identifiers and foreign names stay untouched.
+pub fn fix_english(raw: &str, before: &str, english_mode: bool) -> Option<String> {
+    let n = raw.len();
+    if !(3..=20).contains(&n) || !raw.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    if is_english(raw) || is_shorthand(raw) {
+        return None;
+    }
+    let chars: Vec<char> = raw.chars().collect();
+    if !chars.iter().any(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')) {
+        return None;
+    }
+    // elongated chat ("sorryyy", "noooo", "heyyyy"): leave as typed
+    if n >= 3 && chars[n - 1] == chars[n - 2] && chars[n - 2] == chars[n - 3] {
+        return None;
+    }
+    // 1. Tripled (or longer) run inside the word ("autocorrrect", "commmit", "helllo")
+    if n >= 5 && chars.windows(3).any(|w| w[0] == w[1] && w[1] == w[2]) {
+        for keep in [2usize, 1usize] {
+            let mut collapsed: Vec<char> = Vec::with_capacity(n);
+            for &c in &chars {
+                if collapsed.len() >= keep && collapsed[collapsed.len() - keep..].iter().all(|&x| x == c) {
+                    continue;
+                }
+                collapsed.push(c);
+            }
+            let w: String = collapsed.into_iter().collect();
+            if w.len() >= 4 {
+                let word = |s: &str| english_score(s).is_some_and(|e| e >= 1.6);
+                let known = english_score(&w).is_some_and(|e| e >= 1.6)
+                    || (w.len() >= 6 && (4..=w.len().saturating_sub(4)).any(|i| word(&w[..i]) && word(&w[i..])));
+                if known {
+                    return Some(w);
+                }
+            }
+        }
+    }
+
+    let mut best: HashMap<String, (f32, f32)> = HashMap::new(); // word -> (best_score, min_floor)
+    let mut consider = |w: String, cost: f32, min_en: f32, req_floor: f32| {
+        if !w.bytes().any(|b| b"aeiouy".contains(&b)) {
+            return;
+        }
+        let Some(en) = english_score(&w) else { return };
+        if en < min_en {
+            return;
+        }
+        let score = en + cost + pair_lean(before, &w);
+        let entry = best.entry(w).or_insert((f32::MIN, req_floor));
+        if score > entry.0 {
+            *entry = (score, req_floor);
+        }
+    };
+
+    // 2. Adjacent swap ("reutrn" -> "return", "fucntion" -> "function", "teh" -> "the")
+    let swap_floor = if n == 3 { 1.3 } else if n == 4 { if english_mode { 2.0 } else { 2.4 } } else { if english_mode { 0.8 } else { 1.2 } };
+    let mut swap_hits_3 = 0usize;
+    for i in 0..n - 1 {
+        if chars[i] == chars[i + 1] {
+            continue;
+        }
+        let mut w = chars.clone();
+        w.swap(i, i + 1);
+        let ws: String = w.into_iter().collect();
+        if n == 3 {
+            if english_score(&ws).is_some_and(|e| e >= 2.5) {
+                swap_hits_3 += 1;
+            }
+        }
+        consider(ws, -1.2, 2.5, swap_floor);
+    }
+    // 3-letter words: swap only, and must be unique ("adn" has both "and" and "dan")
+    if n == 3 {
+        if swap_hits_3 != 1 {
+            return None;
+        }
+    } else {
+        let base_floor = if n == 4 { if english_mode { 2.4 } else { 2.8 } } else { if english_mode { 0.8 } else { 1.2 } };
+        let min_en = if n == 4 { 4.5 } else { 3.0 };
+
+        // 3. Drop one extra key: doubled ("probllem", "writting", "deev", "reeview") or stray neighbour on long words
+        for i in 0..n {
+            let doubled = (i > 0 && chars[i - 1] == chars[i]) || (i + 1 < n && chars[i + 1] == chars[i]);
+            let near = (i > 0 && neighbours(chars[i - 1], chars[i])) || (i + 1 < n && neighbours(chars[i + 1], chars[i]));
+            if !doubled && !(near && n >= 7) {
+                continue;
+            }
+            let mut w = Vec::with_capacity(n - 1);
+            w.extend_from_slice(&chars[..i]);
+            w.extend_from_slice(&chars[i + 1..]);
+            let ws: String = w.into_iter().collect();
+            if doubled {
+                consider(ws, -1.0, 1.6, 0.5);
+            } else {
+                consider(ws, -2.2, 3.0, base_floor);
+            }
+        }
+
+        // 4. Insert one missing key: doubled letter ("helo", "comit", "mesage") or any letter for len >= 6
+        for i in 0..=n {
+            if i < n {
+                let mut w = Vec::with_capacity(n + 1);
+                w.extend_from_slice(&chars[..i]);
+                w.push(chars[i]);
+                w.extend_from_slice(&chars[i..]);
+                consider(w.into_iter().collect(), -1.5, min_en, base_floor);
+            }
+            if n >= 6 {
+                let ins_floor = if english_mode { 0.4 } else { 0.7 };
+                for c in 'a'..='z' {
+                    if (i < n && chars[i] == c) || (i > 0 && chars[i - 1] == c) {
+                        continue;
+                    }
+                    let mut w = Vec::with_capacity(n + 1);
+                    w.extend_from_slice(&chars[..i]);
+                    w.push(c);
+                    w.extend_from_slice(&chars[i..]);
+                    consider(w.into_iter().collect(), -2.0, 2.5, ins_floor);
+                }
+            }
+        }
+
+        // 5. Neighbouring key substitution on words of 5+ letters ("functuon" -> "function", "problrm" -> "problem")
+        if n >= 5 {
+            for i in 0..n {
+                for c in 'a'..='z' {
+                    if c == chars[i] || !neighbours(chars[i], c) {
+                        continue;
+                    }
+                    let same = same_row(chars[i], c);
+                    let mut w = chars.clone();
+                    w[i] = c;
+                    consider(w.into_iter().collect(), if same { -1.8 } else { -2.6 }, min_en, base_floor);
+                }
+            }
+        }
+    }
+
+    let mut ranked: Vec<(String, f32, f32)> = best.into_iter().map(|(w, (s, f))| (w, s, f)).collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let (word, score, req_floor) = ranked.first()?.clone();
+    if score < req_floor {
+        return None;
+    }
+    let second = ranked.get(1).map(|r| r.1).unwrap_or(f32::MIN);
+    (score - second >= 1.8).then_some(word)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

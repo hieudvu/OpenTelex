@@ -33,6 +33,8 @@ pub struct OTOptions {
     pub learn: u8,
     /// fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them
     pub regional: u8,
+    /// English typing mode: no Telex composition, only English autocorrect
+    pub english_mode: u8,
 }
 
 #[repr(C)]
@@ -69,6 +71,7 @@ impl From<OTOptions> for Options {
             keep_english: o.keep_english != 0,
             learn: o.learn != 0,
             regional: o.regional != 0,
+            english_mode: o.english_mode != 0,
         }
     }
 }

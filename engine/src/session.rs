@@ -64,11 +64,13 @@ impl Output {
 /// gives a work word at least): its keys were meant, where a rarer list entry ("barr", "ddd",
 /// "ww") proves nothing.
 const COMMON_ENGLISH: f32 = 1.6;
-/// How common (ln uses per million) the English word a swap of two letters makes must be.
-const ENGLISH_SWAP: f32 = 2.5;
 /// A Vietnamese word at least this common (ln of uses per million: 10) wins over the English
 /// keys right after a Vietnamese word.
 const VI_COMMON_AFTER_VI: f32 = 2.3;
+/// At the start of a line a Vietnamese word wins over English keys when it is this common (ln
+/// of 100 per million) and the English word at most this far ahead (ln 5: five times as common).
+const VI_COMMON_AT_START: f32 = 4.6;
+const EN_AHEAD_AT_START: f32 = 1.6;
 
 /// A Vietnamese word this much commoner (ln) than the English word of the same keys is the
 /// one meant even where the keys look like code: "có/không", "xong rồi.có gì".
@@ -493,7 +495,12 @@ impl Engine {
             }
         }
         self.keys.push((c, caps));
-        if self.temp_off_engine || !c.is_ascii_lowercase() && !matches!(c, '[' | ']') {
+        if opts.english_mode {
+            self.word.letters.push(Letter::plain(c, caps));
+            if !c.is_ascii_lowercase() {
+                self.word.frozen = true;
+            }
+        } else if self.temp_off_engine || !c.is_ascii_lowercase() && !matches!(c, '[' | ']') {
             self.word.letters.push(Letter::plain(c, caps));
             if !c.is_ascii_lowercase() && !matches!(c, '[' | ']') {
                 self.word.frozen = true;
@@ -566,37 +573,41 @@ impl Engine {
                 }
             }
             // a word left as the person undid it by hand: still plain letters after Backspace
-            self.plain_at = (text == old && self.hand_undo(&opts).is_some()).then_some(start);
-            let lang = self.language_of(&text);
+            self.plain_at = (!opts.english_mode && text == old && self.hand_undo(&opts).is_some()).then_some(start);
+            let lang = if opts.english_mode { Context::English } else { self.language_of(&text) };
             let mut word_lang = lang;
             let mut from = start;
             let mut tail = text.clone();
+            let mut revised_plain: Option<Vec<char>> = None;
             // "These" came out "Thế": "are" now says it was English (and "this" + "nghiệm": thí)
             // (never at an arrow key, Esc or an unknown key: those must not change the text)
             let moved = matches!(key, Key::Navigation | Key::Esc | Key::Other);
-            if let Some(r) = revisable.filter(|_| !moved) {
-                let joined = r.start + r.len + 1 == start && self.line[r.start + r.len] == r.sep;
-                let lower = |t: &[char]| t.iter().flat_map(|c| c.to_lowercase()).collect::<String>();
-                let says = if r.to == Context::Vietnamese {
-                    // (only a pair of the table, never just any Vietnamese word after it; nor an
-                    // English word: the table goes by keys, where "this is" is the pair thí í)
-                    let pair = crate::correct::pair_lean_vi(&lower(&r.other), &lower(&text));
-                    lang != Context::English && pair > 0.0 && r.gap < pair
-                } else if r.sep == ' ' {
-                    lang == r.to
-                        && (r.name && text[0].is_uppercase() && text[1..].iter().all(|c| c.is_ascii_lowercase()) || r.gap < crate::correct::next_word_lean() + crate::correct::pair_lean(&r.other.iter().flat_map(|c| c.to_lowercase()).collect::<String>(), &text.iter().flat_map(|c| c.to_lowercase()).collect::<String>()))
-                } else {
-                    // "dóc.rs", "mã-width", "ó.path": stuck to plain lowercase letters that are
-                    // no Vietnamese word, it was a name in code ("docs.rs"; not "dóc.con")
-                    lang != Context::Vietnamese && text.iter().all(|c| c.is_ascii_lowercase())
-                };
-                if joined && says {
-                    from = r.start;
-                    tail = r.other.clone();
-                    tail.push(r.sep);
-                    tail.extend_from_slice(&text);
-                    self.context[0] = r.to;
-                    smart = false; // two words changed: no Backspace undo
+            if !opts.english_mode {
+                if let Some(r) = revisable.filter(|_| !moved) {
+                    let joined = r.start + r.len + 1 == start && self.line[r.start + r.len] == r.sep;
+                    let lower = |t: &[char]| t.iter().flat_map(|c| c.to_lowercase()).collect::<String>();
+                    let says = if r.to == Context::Vietnamese {
+                        // (only a pair of the table, never just any Vietnamese word after it; nor an
+                        // English word: the table goes by keys, where "this is" is the pair thí í)
+                        let pair = crate::correct::pair_lean_vi(&lower(&r.other), &lower(&text));
+                        lang != Context::English && pair > 0.0 && r.gap < pair
+                    } else if r.sep == ' ' {
+                        lang == r.to
+                            && (r.name && text[0].is_uppercase() && text[1..].iter().all(|c| c.is_ascii_lowercase()) || r.gap < crate::correct::next_word_lean() + crate::correct::pair_lean(&r.other.iter().flat_map(|c| c.to_lowercase()).collect::<String>(), &text.iter().flat_map(|c| c.to_lowercase()).collect::<String>()))
+                    } else {
+                        // "dóc.rs", "mã-width", "ó.path": stuck to plain lowercase letters that are
+                        // no Vietnamese word, it was a name in code ("docs.rs"; not "dóc.con")
+                        lang != Context::Vietnamese && text.iter().all(|c| c.is_ascii_lowercase())
+                    };
+                    if joined && says {
+                        revised_plain = Some(self.line[r.start..start].iter().chain(old.iter()).copied().collect());
+                        from = r.start;
+                        tail = r.other.clone();
+                        tail.push(r.sep);
+                        tail.extend_from_slice(&text);
+                        self.context[0] = r.to;
+                        smart = false;
+                    }
                 }
             }
             // the word before was a slip of two words or more: this one chooses ("tooid nay"),
@@ -604,42 +615,44 @@ impl Engine {
             // key, a full stop or / : @ of a URL or a path), if it was typed here in one go, in
             // lowercase (a capital after a space is a name)
             let mut regional = None;
-            if let Some(u) = unsure_before {
-                let end = u.start + u.shown.len();
-                let may = matches!(printable, Some(' ' | ',' | '?' | '!'))
-                    && !self.temp_off_engine
-                    && !self.temp_off_spelling
-                    && !self.pinned
-                    && !self.edited
-                    && text.iter().all(|c| c.is_lowercase());
-                if may && from == start && lang == Context::Vietnamese && end + 1 == start && self.line[u.start..end] == u.shown[..] && self.line[end] == ' ' {
-                    let next: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
-                    if let Some(w) = crate::correct::resolve(&u.fixes, &next) {
-                        let plain: Vec<char> = self.line[u.start..start].iter().chain(old.iter()).copied().collect();
-                        let mut t = with_capital(w, u.first_caps);
-                        t.push(' ');
-                        start = u.start + t.len();
-                        t.extend_from_slice(&text);
-                        from = u.start;
-                        tail = t;
-                        self.context[0] = Context::Vietnamese;
-                        regional = Some((u.keys, plain));
+            if !opts.english_mode {
+                if let Some(u) = unsure_before {
+                    let end = u.start + u.shown.len();
+                    let may = matches!(printable, Some(' ' | ',' | '?' | '!'))
+                        && !self.temp_off_engine
+                        && !self.temp_off_spelling
+                        && !self.pinned
+                        && !self.edited
+                        && text.iter().all(|c| c.is_lowercase());
+                    if may && from == start && lang == Context::Vietnamese && end + 1 == start && self.line[u.start..end] == u.shown[..] && self.line[end] == ' ' {
+                        let next: String = text.iter().flat_map(|c| c.to_lowercase()).collect();
+                        if let Some(w) = crate::correct::resolve(&u.fixes, &next) {
+                            let plain: Vec<char> = self.line[u.start..start].iter().chain(old.iter()).copied().collect();
+                            let mut t = with_capital(w, u.first_caps);
+                            t.push(' ');
+                            start = u.start + t.len();
+                            t.extend_from_slice(&text);
+                            from = u.start;
+                            tail = t;
+                            self.context[0] = Context::Vietnamese;
+                            regional = Some((u.keys, plain));
+                        }
                     }
                 }
-            }
-            // regional spelling: "nàm việc" -> làm việc, by the word next to it
-            if from == start && text == old {
-                if let Some((f, t, keys)) = self.regional_fix(&opts, printable, start, &text) {
-                    let plain = self.line[f..start].iter().chain(old.iter()).copied().collect::<Vec<char>>();
-                    if f == start {
-                        text = t.clone();
-                    } else {
-                        // the word before changed ("gì" for "dì" may be longer): this one moves
-                        start = f + t.len() - text.len();
+                // regional spelling: "nàm việc" -> làm việc, by the word next to it
+                if from == start && text == old {
+                    if let Some((f, t, keys)) = self.regional_fix(&opts, printable, start, &text) {
+                        let plain = self.line[f..start].iter().chain(old.iter()).copied().collect::<Vec<char>>();
+                        if f == start {
+                            text = t.clone();
+                        } else {
+                            // the word before changed ("gì" for "dì" may be longer): this one moves
+                            start = f + t.len() - text.len();
+                        }
+                        from = f;
+                        tail = t;
+                        regional = Some((keys, plain));
                     }
-                    from = f;
-                    tail = t;
-                    regional = Some((keys, plain));
                 }
             }
             if let Some((keys, plain)) = regional {
@@ -653,6 +666,17 @@ impl Engine {
                     before: self.before.clone(),
                     regional: Some(keys),
                 });
+            } else if let Some(plain) = revised_plain.filter(|_| printable.is_some()) {
+                self.undo = Some(Undo {
+                    start: from,
+                    fixed: tail.clone(),
+                    plain,
+                    word: self.word.clone(),
+                    keys: self.keys.clone(),
+                    space_gone: false,
+                    before: self.before.clone(),
+                    regional: None,
+                });
             } else if smart && printable.is_some() && text != old {
                 self.undo = Some(Undo {
                     start,
@@ -664,7 +688,7 @@ impl Engine {
                     before: self.before.clone(),
                     regional: None,
                 });
-            } else if deferred.is_some() {
+            } else if deferred.is_some() || opts.english_mode {
                 // (Backspace twice undoes the fix once it is made)
             } else if let Some(typed) = (self.vi_first.get() && matches!(printable, Some(' ' | ',' | '?' | '!')) && text == old)
                 .then(|| self.typed_keys())
@@ -689,10 +713,10 @@ impl Engine {
                 let o = self.replace_tail(from, tail);
                 out = Output { action: Action::ReplaceThenKey, ..o };
             }
-            if matches!(printable, Some('.' | '-' | ':')) && !self.temp_off_engine && deferred.is_none() && from == start {
+            if !opts.english_mode && matches!(printable, Some('.' | '-' | ':')) && !self.temp_off_engine && deferred.is_none() && from == start {
                 self.revisable = self.stuck_revisable(&opts, start, &text, printable.unwrap_or(' '));
             }
-            if printable == Some(' ') && !self.temp_off_engine {
+            if !opts.english_mode && printable == Some(' ') && !self.temp_off_engine {
                 self.revisable = self.revisable_word(&opts, start, &text);
                 // Vietnamese only for now at the start ("this" as thí): says nothing of the next word
                 if lang == Context::Vietnamese && self.context[0] == Context::None
@@ -913,6 +937,13 @@ impl Engine {
             fixed
         };
         let habit = self.learned.get(&keys);
+        if opts.english_mode {
+            return match habit? {
+                Habit::Plain | Habit::Keys => Some(None),
+                Habit::Fix(w) if ends && crate::correct::is_english(w) => Some(Some(with_caps(w))),
+                Habit::Fix(_) => None,
+            };
+        }
         // keys that make a real word themselves ("vij" is vị) are fixed only after a word they
         // were repaired after, never everywhere: a word the person meant must not become another
         if !matches!(habit, Some(Habit::Plain | Habit::Keys)) && self.keys_make_a_word(opts, &keys) {
@@ -922,7 +953,17 @@ impl Engine {
             };
         }
         match habit? {
-            Habit::Plain => Some(None),
+            Habit::Plain => {
+                // a two-language word put back to Vietnamese once must not override clear English context
+                let open = self.word.open_uo();
+                let telex: String = open.as_ref().unwrap_or(&self.word).render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+                if self.two_language(&keys, &telex, opts)
+                    && (self.context[0] == Context::English || crate::correct::english_pair(&self.before, &keys) > 0.0)
+                {
+                    return None;
+                }
+                Some(None)
+            }
             Habit::Fix(w) if ends => Some(Some(with_caps(w))),
             Habit::Fix(_) => None,
             Habit::Keys => Some(Some(self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect())),
@@ -1043,6 +1084,18 @@ impl Engine {
     /// A slip of two or more words about as likely goes in `unsure` (the next word may choose).
     fn finish_word(&self, opts: &Options, printable: Option<char>, deferred: &mut Option<Vec<char>>, unsure: &mut Option<Vec<(Vec<char>, f32)>>) -> Option<(Vec<char>, bool)> {
         self.vi_first.set(false);
+        if opts.english_mode {
+            if self.in_literal() {
+                return None;
+            }
+            match self.learned_word(opts, printable) {
+                Some(None) => return None,
+                Some(Some(w)) => return Some((w, true)),
+                None => {}
+            }
+            let shown = self.word.render(opts);
+            return self.english_autocorrect(opts, &shown, printable).map(|w| (w, true));
+        }
         let rules = opts.rules();
         // inside a URL, a path, an email address or backticks nothing is Vietnamese: the keys
         // as typed, no autocorrect (Backspace twice gives back what Telex made)
@@ -1106,9 +1159,9 @@ impl Engine {
                 *deferred = self.autocorrect(opts, Some(' ')).sure();
             }
         }
-        // no Vietnamese word it was a slip of: maybe two English letters the wrong way round
-        if unsure.is_none() {
-            if let Some(fix) = self.english_swap(opts, &shown.render(opts), printable) {
+        // no Vietnamese word it was a slip of: maybe an English typo (1-edit or tripled letter)
+        if unsure.is_none() && !self.kept_by_hand(opts) {
+            if let Some(fix) = self.english_autocorrect(opts, &shown.render(opts), printable) {
                 return Some((fix, true));
             }
         }
@@ -1131,10 +1184,6 @@ impl Engine {
         let own_edit = self.rebuilt.is_some_and(|n| self.keys.len() > n) && self.word.has_marks();
         if opts.restore_invalid && opts.spell_check && (self.word.has_marks() || used_up) && !own_edit && !self.undone_by_hand(opts, printable) {
             if !valid && !self.elongated(opts) {
-                // keys that are no word, an English word but for a key too many: that word
-                if let Some(w) = self.english_drop(opts, &shown.render(opts), printable) {
-                    return Some((w, true));
-                }
                 return Some((self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect(), false));
             }
         }
@@ -1217,23 +1266,13 @@ impl Engine {
         real.then_some(text)
     }
 
-    /// A mark taken back with its key typed again ("UXX" shows UX, "uxx" ux), leaving plain
-    /// letters: that is what the person wanted on screen. Not when the keys were meant as they
-    /// are:
-    /// - all of them make an English word ("off" shows of, "issue" isue), unless what shows is
-    ///   a commoner one that only the doubled key can type ("ass" is as: "as" alone is á).
-    ///   When the doubled key ends the word, only a common English word counts: rare list
-    ///   entries ("barr", "ddd", "eee", "ww") are no reason to put keys back.
-    /// - three keys or more follow the doubled one: a long word that happens to have a double
-    ///   letter ("terraform", "errorMessage", "offboard"), not an escape ("tesst", "uxx", "varr")
-    /// - the word is stuck to code ("arr[i]", "curr_id", "ss=1")
+    /// A mark taken back with its key typed again ("UXX" shows UX, "uxx" ux, "`off`" of),
+    /// leaving plain letters: the key that took it back is not part of the word, and what the
+    /// screen shows stays. Not when that is no word while all the keys make an English one
+    /// ("issue" shows isue, "terraform" teraform, "isset" iset), nor when the word is stuck to
+    /// code ("arr[i]", "curr_id", "ss=1").
     fn undone_by_hand(&self, opts: &Options, printable: Option<char>) -> bool {
-        let Some(after) = self.hand_undo(opts) else { return false };
-        // three or more letters after a doubled key is a word with a double letter
-        // ("terraform", "offboard"), unless the key was typed three times or more ("ddddng")
-        let at = self.keys.len() - after - 1;
-        let pair_only = at < 2 || self.keys[at - 2].0 != self.keys[at].0;
-        if (after >= 3 && pair_only) || matches!(printable, Some('_' | '(' | '[' | '=')) {
+        if self.hand_undo(opts).is_none() || matches!(printable, Some('_' | '(' | '[' | '=')) {
             return false;
         }
         let raw: String = self.keys.iter().map(|&(c, _)| c.to_ascii_lowercase()).collect();
@@ -1241,17 +1280,27 @@ impl Engine {
         if raw.chars().all(|c| raw.starts_with(c)) {
             return true;
         }
-        // (with letters after the doubled key any English word counts: "lasso", "hassan")
-        let Some(en) = crate::correct::english_score(&raw).filter(|&e| after > 0 || e >= COMMON_ENGLISH) else { return true };
-        // the word on screen, if typing just its letters would not give it
-        let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
-        crate::correct::english_score(&shown).is_some_and(|s| s > en) && {
-            let mut w = Word::default();
-            shown.chars().for_each(|c| w.apply(c, false, opts));
-            let telex: Vec<char> = w.render(opts);
-            telex.iter().any(|c| !c.is_ascii())
-                && crate::correct::english_margin(&shown, &telex, 0.0, opts, &self.learned.style).is_some_and(|m| m <= 0.0)
+        // code: camelCase ("errorMessage", "offsetX", "IssueTracker"; not "uXX")
+        let lower_run = self.keys[1..].iter().take_while(|&&(_, caps)| !caps).count();
+        if lower_run >= 3 && self.keys.len() > lower_run + 1 {
+            return false;
         }
+        let word = |s: &str| crate::correct::english_score(s).is_some_and(|e| e >= COMMON_ENGLISH);
+        // two English words run together ("sessionid", "issuetracker"), or one held at its end
+        // ("sorryyy")
+        // (each part a common word, 20 per million: "lamff" is no lam + ff)
+        let part = |s: &str| crate::correct::english_score(s).is_some_and(|e| e >= 3.0);
+        let compound = (3..raw.len().saturating_sub(1)).any(|i| part(&raw[..i]) && part(&raw[i..]));
+        let trimmed = raw.trim_end_matches(raw.chars().last().unwrap_or(' '));
+        if compound || (raw.len() - trimmed.len() >= 3 && word(&format!("{trimmed}{}", &raw[raw.len() - 1..]))) {
+            return false;
+        }
+        let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+        let Some(en) = crate::correct::english_score(&raw) else { return true };
+        // all the keys make an English word too: the commoner of the two with the word before
+        // ("list off" is list of, "turn off" stays turn off; "pass", "miss" stay; "offf" gives off)
+        crate::correct::english_score(&shown)
+            .is_some_and(|s| s + crate::correct::pair_lean(&self.before, &shown) > en + crate::correct::pair_lean(&self.before, &raw))
     }
 
     /// A word undone by hand that autocorrect must leave: "tooo" is too, "loww" low, "COOO" COO,
@@ -1281,8 +1330,14 @@ impl Engine {
         if crate::correct::seen_syllable(&shown) || crate::correct::vietnamese_keys_score(&raw) >= 6.0 {
             return None;
         }
-        // two letters right after a Vietnamese word: Vietnamese ("tôi or" is tôi ỏ)
-        if raw.len() <= 2 && self.context[0] == Context::Vietnamese {
+        // two or three letters right after a Vietnamese word: Vietnamese ("tôi or" is tôi ỏ, "gõ
+        // nix" gõ nĩ; an English word far commoner was kept before this, "cần fix")
+        if raw.len() <= 3 && self.context[0] == Context::Vietnamese {
+            return None;
+        }
+        // a w that made ư, ơ or ă, in keys that are no English word: Telex was meant ("cuiws" is
+        // cứi), unlike a tone key in "nginx" or "fos"
+        if self.word.letters.iter().any(|l| l.horn) && !crate::correct::is_english(&raw) {
             return None;
         }
         Some(self.keys.iter().map(|&(c, caps)| if caps { c.to_ascii_uppercase() } else { c }).collect())
@@ -1436,7 +1491,14 @@ impl Engine {
         // At the start of a line or after digits and signs ("1/2 too" is 1/2 tô) the same, for a
         // common word only and for now: an English word next takes it back ("too bad", "this is")
         let common_vi = || crate::correct::vietnamese_score(&lower, opts).is_some_and(|v| v >= VI_COMMON_AFTER_VI);
-        let after_vi = self.context[0] == Context::Vietnamese && (raw.len() <= 2 || common_vi());
+        // and a syllable that is Vietnamese at all, unless the English word is far commoner ("gõ
+        // nix" is gõ nĩ; "chạy test", "cần fix" stay English)
+        let not_far_behind = || match (crate::correct::vietnamese_score(&lower, opts), crate::correct::english_score(&raw)) {
+            (Some(v), Some(e)) => e - v <= FAR_COMMONER,
+            (Some(_), None) => true,
+            _ => false,
+        };
+        let after_vi = self.context[0] == Context::Vietnamese && (raw.len() <= 2 || common_vi() || not_far_behind());
         // (only after digits or signs, "1/2", "-", ")": a line may start with English, "see", "has been")
         let after_signs = {
             let before = &self.line[..self.line.len() - self.word_len];
@@ -1444,7 +1506,14 @@ impl Engine {
             let from = before[..end].iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1);
             end > from && !before[from..end].iter().any(|c| c.is_alphabetic())
         };
-        let at_start = self.context[0] == Context::None && after_signs && common_vi();
+        // At the very start of a line too, for a common Vietnamese word the English one is not
+        // far ahead of ("its" is ít: 410 per million to 1380; "too", "see", "has", "this" stay)
+        let line_start = self.context[0] == Context::None && {
+            let vi = crate::correct::vietnamese_score(&lower, opts);
+            let en = crate::correct::english_score(&raw);
+            matches!((vi, en), (Some(v), Some(e)) if v >= VI_COMMON_AT_START && e - v <= EN_AHEAD_AT_START)
+        };
+        let at_start = self.context[0] == Context::None && (after_signs && common_vi() || line_start);
         let lean = crate::correct::context_lean(&self.context) + self.personal_lean(opts, &raw) + crate::correct::pair_lean(&self.before, &raw);
         // two tone keys in a row may be a tone put right (cả, no, cá), but after an English word
         // they are more likely the English word's letters: "the cars"
@@ -1461,87 +1530,47 @@ impl Engine {
         english.then_some(typed)
     }
 
-    /// Two English letters typed the wrong way round: "reutrn" is return, "teh" the. Only when
-    /// the keys are no word in either language, swapping one neighbouring pair makes a common
-    /// English word and no other swap makes another one. Backspace twice gives the keys back.
-    fn english_swap(&self, opts: &Options, shown: &[char], printable: Option<char>) -> Option<Vec<char>> {
-        let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
-        // (not after a Vietnamese word, nor keys that read as Vietnamese: "công viec" is no vice)
-        if self.context[0] == Context::Vietnamese || crate::correct::vietnamese_keys_score(&raw) >= 0.0 {
+    /// Fix an English typo one slip away from a common English word ("reutrn" -> "return",
+    /// "funtion" -> "function", "probllem" -> "problem", "autocorrrect" -> "autocorrect").
+    /// In Vietnamese mode this runs only after Vietnamese autocorrect found nothing, and only
+    /// when the keys don't read as Vietnamese.
+    fn english_autocorrect(&self, opts: &Options, shown: &[char], printable: Option<char>) -> Option<Vec<char>> {
+        if !opts.autocorrect || self.edited || self.pinned || self.temp_off_engine || self.in_literal() {
             return None;
         }
-        self.english_edit(opts, shown, printable, false)
-    }
-
-    /// An English word with a vowel typed twice: "deev" is dev, rather than the keys as typed.
-    /// Only one way to read it, and a word in the English list.
-    fn english_drop(&self, opts: &Options, shown: &[char], printable: Option<char>) -> Option<Vec<char>> {
-        // (a word on its own: not "report.docx", "my_src")
-        if !self.token_before().is_empty() {
+        if !opts.english_mode && (!opts.keep_english || !opts.spell_check || self.temp_off_spelling) {
             return None;
         }
-        let fix = self.english_edit(opts, shown, printable, true)?;
-        if fix.len() < 3 {
+        if !matches!(printable, Some(' ' | ',' | '?' | '!' | ';' | ')')) || !self.token_before().is_empty() {
             return None;
         }
-        // only a doubled vowel, from keys that don't read as Vietnamese ("deev"; not "docx" as
-        // doc, "tiees" as ties; a tone key too many, "mijc", is as often a Vietnamese slip, mục)
-        let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
-        let doubled = self.keys.windows(2).any(|p| p[0].0 == p[1].0 && matches!(p[0].0, 'a' | 'e' | 'o'))
-            && raw.chars().filter(|c| matches!(c, 's' | 'f' | 'r' | 'x' | 'j' | 'w')).count() == 0;
-        (doubled && crate::correct::vietnamese_keys_score(&raw) < 0.0).then_some(fix)
-    }
-
-    fn english_edit(&self, opts: &Options, shown: &[char], printable: Option<char>, drop: bool) -> Option<Vec<char>> {
-        if !opts.autocorrect || !opts.keep_english || !opts.spell_check || self.edited || self.pinned || self.word.frozen
-            || self.temp_off_spelling || self.temp_off_engine || !matches!(printable, Some(' ' | ',' | '?' | '!' | ';' | ')'))
-        {
+        let n = self.keys.len();
+        if !(3..=20).contains(&n) || self.keys.iter().any(|&(c, _)| !c.is_ascii_lowercase()) || self.keys[1..].iter().any(|&(_, caps)| caps) {
             return None;
         }
-        if self.keys.len() < 3 || self.keys.iter().any(|&(c, _)| !c.is_ascii_lowercase()) || self.keys[1..].iter().any(|&(_, caps)| caps) {
-            return None;
-        }
-        let raw: Vec<char> = self.keys.iter().map(|&(c, _)| c).collect();
-        let raw_s: String = raw.iter().collect();
-        let lower: Vec<char> = shown.iter().flat_map(|c| c.to_lowercase()).collect();
-        // (Telex made no word: none at all, or for a key too many a syllable no one writes, "mịc")
-        let vi = crate::correct::vietnamese_score(&lower, opts);
-        if crate::correct::english_score(&raw_s).is_some() || (if drop { vi.is_some_and(|v| v >= 0.0) } else { vi.is_some() }) || self.in_literal() {
-            return None;
-        }
-        let mut found: Option<Vec<char>> = None;
-        for i in 0..raw.len() - 1 {
-            let w = if drop {
-                // a tone key, w, or the second of a doubled vowel (never the first letter)
-                let at = i + 1;
-                let c = raw[at];
-                if !(matches!(c, 's' | 'f' | 'r' | 'x' | 'j' | 'w') || matches!(c, 'a' | 'e' | 'o') && raw[at - 1] == c) {
-                    continue;
-                }
-                let mut w = raw.clone();
-                w.remove(at);
-                w
-            } else {
-                if raw[i] == raw[i + 1] {
-                    continue;
-                }
-                let mut w = raw.clone();
-                w.swap(i, i + 1);
-                w
-            };
-            let ws: String = w.iter().collect();
-            if crate::correct::english_score(&ws).is_some_and(|e| e >= if drop { COMMON_ENGLISH } else { ENGLISH_SWAP }) {
-                if found.as_ref().is_some_and(|f| *f != w) {
-                    return None; // two ways to read it: leave it
-                }
-                found = Some(w);
+        // a capital mid-sentence is a name (Nguyen, Hieu, Tokio), not a typo
+        let start = self.line.len() - self.word_len;
+        if self.keys[0].1 {
+            let sentence_start = matches!(
+                self.line[..start].iter().rev().find(|c| !matches!(**c, ' ' | '"' | '\'' | '(' | ')')),
+                None | Some('.' | '?' | '!' | '\n' | ':' | '-')
+            );
+            if !sentence_start {
+                return None;
             }
         }
-        let mut fix = found?;
-        // (a word, not letters: "bcs" is no cbs)
-        if !fix.iter().any(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y')) {
-            return None;
+        let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
+        if !opts.english_mode {
+            let lower: Vec<char> = shown.iter().flat_map(|c| c.to_lowercase()).collect();
+            if crate::correct::vietnamese_score(&lower, opts).is_some_and(|v| v >= 0.0) {
+                return None;
+            }
+            let vi_score = crate::correct::vietnamese_keys_score(&raw);
+            if vi_score >= 0.0 || (self.context[0] == Context::Vietnamese && n < 5 && vi_score >= -1.0) {
+                return None;
+            }
         }
+        let mut fix: Vec<char> = crate::correct::fix_english(&raw, &self.before, opts.english_mode)?.chars().collect();
         if self.keys[0].1 {
             fix[0] = fix[0].to_ascii_uppercase();
         }

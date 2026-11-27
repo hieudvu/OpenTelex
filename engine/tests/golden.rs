@@ -29,6 +29,7 @@ fn opts(spec: &str) -> Options {
             "en" => o.keep_english = true,
             "learn" => o.learn = true,
             "regional" => o.regional = true,
+            "enmode" => o = Options { english_mode: true, upper_first: false, ..Options::default() },
             "defaults" => o = Options::default(),
             _ => panic!("unknown option {f}"),
         }

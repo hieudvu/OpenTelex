@@ -45,6 +45,8 @@ pub struct Options {
     /// Fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them
     /// ("nàm việc" -> "làm việc"), never one real word into another on its own. See `correct`.
     pub regional: bool,
+    /// English typing mode: no Telex composition, only English autocorrect (and undo).
+    pub english_mode: bool,
 }
 
 impl Default for Options {
@@ -60,6 +62,7 @@ impl Default for Options {
             keep_english: true,
             learn: true,
             regional: false,
+            english_mode: false,
         }
     }
 }

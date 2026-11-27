@@ -37,6 +37,7 @@ fn all_options() -> Vec<Options> {
                 keep_english: b(1) == b(5),
                 learn: b(2) == b(6),
                 regional: b(4) == b(7),
+                english_mode: b(2) && b(5) && !b(0),
             });
         }
     }

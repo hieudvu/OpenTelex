@@ -52,6 +52,7 @@ typedef struct {
     uint8_t keep_english;    /* at word end, keep the keys of an English word (test, not tét) */
     uint8_t learn;           /* learn typos the person repairs, and fixes they undo */
     uint8_t regional;        /* fix regional spelling slips (n/l, s/x, tr/ch, d/gi/r) by the word next to them */
+    uint8_t english_mode;    /* English mode: no Telex composition, only English autocorrect */
 } OTOptions;
 
 typedef struct {

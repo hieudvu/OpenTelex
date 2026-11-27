@@ -78,36 +78,50 @@ static NSString* _frontMostApp = @"UnknownApp";
 
 #pragma mark - Engine
 
-/// Terminals and code editors: a line there is a command or code, not a sentence ("ls" ⏎
-/// "git status" must not become "Git status").
-static bool IsCodeApp(NSString *bundleId) {
+/// Terminals: commands and tokens must never be autocorrected or learned.
+static bool IsTerminalApp(NSString *bundleId) {
     static NSSet *apps;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         apps = [NSSet setWithArray:@[
             @"com.apple.Terminal", @"com.googlecode.iterm2", @"com.mitchellh.ghostty", @"dev.warp.Warp-Stable",
-            @"net.kovidgoyal.kitty", @"org.alacritty", @"com.github.wez.wezterm", @"co.zeit.hyper",
+            @"net.kovidgoyal.kitty", @"org.alacritty", @"com.github.wez.wezterm", @"co.zeit.hyper"]];
+    });
+    return [apps containsObject:bundleId];
+}
+
+/// Terminals and code editors: a line there is a command or code, not a sentence ("ls" ⏎
+/// "git status" must not become "Git status"), and habits / regional spelling stay off.
+static bool IsCodeApp(NSString *bundleId) {
+    static NSSet *apps;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        apps = [NSSet setWithArray:@[
             @"com.microsoft.VSCode", @"com.microsoft.VSCodeInsiders", @"com.todesktop.230313mzl4w4u92", // Cursor
             @"com.exafunction.windsurf", @"dev.zed.Zed", @"dev.zed.Zed-Preview", @"com.apple.dt.Xcode",
             @"com.sublimetext.4", @"com.sublimetext.3", @"com.panic.Nova", @"com.barebones.bbedit",
             @"org.vim.MacVim", @"com.neovide.neovide", @"com.google.android.studio"]];
     });
-    return [apps containsObject:bundleId] || [bundleId hasPrefix:@"com.jetbrains."];
+    return IsTerminalApp(bundleId) || [apps containsObject:bundleId] || [bundleId hasPrefix:@"com.jetbrains."];
 }
 
 static OTOptions CurrentOptions(void) {
     OTOptions o;
     memset(&o, 0, sizeof(o));
+    bool en = (vLanguage == 0);
+    bool term = IsTerminalApp(_frontMostApp);
+    bool code = IsCodeApp(_frontMostApp);
     o.method = vInputType == 0 ? OT_METHOD_TELEX : (vInputType == 3 ? OT_METHOD_SIMPLE_TELEX_2 : OT_METHOD_SIMPLE_TELEX_1);
     o.spell_check = vCheckSpelling ? 1 : 0;
     o.modern_tone = vUseModernOrthography ? 1 : 0;
     o.restore_invalid = vRestoreIfWrongSpelling ? 1 : 0;
     o.allow_zfwj = vAllowConsonantZFWJ ? 1 : 0;
-    o.upper_first = vUpperCaseFirstChar && !IsCodeApp(_frontMostApp) ? 1 : 0;
-    o.autocorrect = vAutoCorrect ? 1 : 0;
+    o.upper_first = !en && vUpperCaseFirstChar && !code ? 1 : 0;
+    o.autocorrect = vAutoCorrect && !term ? 1 : 0;
     o.keep_english = vKeepEnglish ? 1 : 0;
-    o.learn = vLearn ? 1 : 0;
-    o.regional = vRegionalSpelling ? 1 : 0;
+    o.learn = vLearn && !code ? 1 : 0;
+    o.regional = !en && vRegionalSpelling && !code ? 1 : 0;
+    o.english_mode = en ? 1 : 0;
     return o;
 }
 
@@ -148,7 +162,17 @@ static BOOL MouseButtonDown(void) {
            CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonRight);
 }
 
+/// A panel of another app has the keyboard while the front app stays in front (Raycast, Alfred:
+/// they never become the active app): its bundle id, or nil.
+static NSString *_panelApp = nil;
+
 static void QueryFrontMostApp(void) {
+    if (_panelApp) {
+        _frontMostApp = _panelApp;
+        _frontHost = nil;
+        _frontExcluded = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"ExcludedApps"] containsObject:_panelApp];
+        return;
+    }
     NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
     if ([app.bundleIdentifier isEqualToString:NSBundle.mainBundle.bundleIdentifier]) return;
     NSString *bundle = app.bundleIdentifier ?: (app.localizedName ?: @"UnknownApp");
@@ -174,10 +198,10 @@ static void ApplyRemembered(void) {
     NSString *site = SiteKey();
     int saved = site ? ot_app_memory_get(_appMemory, site.UTF8String) : -1;
     if (saved < 0) saved = ot_app_memory_get(_appMemory, _frontMostApp.UTF8String);
-    if (saved < 0) { // first time in this app: remember the current language
-        ot_app_memory_set(_appMemory, _frontMostApp.UTF8String, (uint8_t)vLanguage);
-        SaveAppMemory();
-    } else if ((saved & 1) != vLanguage) {
+    // nothing remembered: Vietnamese, the language OpenTelex is for. Not whatever the last app
+    // had, which would spread English to every app opened after it. Remembered once switched.
+    if (saved < 0) saved = 1;
+    if ((saved & 1) != vLanguage) {
         vLanguage = saved & 1;
         RequestNewSession();
         OTLanguageDidChange();
@@ -189,6 +213,45 @@ void OnActiveAppChanged(void) {
     KLOG(@"app         now in front (Vietnamese %d)", vLanguage);
     if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
     ApplyRemembered();
+}
+
+/// The app whose window has the keyboard, by accessibility, if it is not the front app.
+static NSRunningApplication *FocusedPanelOwner(void) {
+    AXUIElementRef wide = AXUIElementCreateSystemWide();
+    AXUIElementSetMessagingTimeout(wide, 0.1);
+    CFTypeRef focused = NULL;
+    AXUIElementCopyAttributeValue(wide, kAXFocusedApplicationAttribute, &focused);
+    CFRelease(wide);
+    if (!focused) return nil;
+    pid_t pid = 0;
+    if (CFGetTypeID(focused) == AXUIElementGetTypeID()) AXUIElementGetPid((AXUIElementRef)focused, &pid);
+    CFRelease(focused);
+    NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+    if (pid <= 0 || pid == front.processIdentifier || pid == getpid()) return nil;
+    NSRunningApplication *owner = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    return owner.bundleIdentifier ? owner : nil;
+}
+
+/// After a shortcut (⌘Space, ⌥Space…) a launcher panel may have opened: type there with what is
+/// remembered for its app, the menu bar letter too; when it closes, back to the front app.
+static void CheckFocusedPanel(void) {
+    if (!OTEventTapRunning()) return;
+    NSString *owner = FocusedPanelOwner().bundleIdentifier;
+    if (owner) {
+        if (![owner isEqualToString:_panelApp]) {
+            _panelApp = owner;
+            QueryFrontMostApp();
+            KLOG(@"app         panel has the keys (Vietnamese %d)", vLanguage);
+            RequestNewSession();
+            if (vUseSmartSwitchKey) ApplyRemembered();
+        }
+        // watch it until it closes
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFocusedPanel(); });
+    } else if (_panelApp) {
+        _panelApp = nil;
+        RequestNewSession();
+        if (vUseSmartSwitchKey) OnActiveAppChanged(); else QueryFrontMostApp();
+    }
 }
 
 /// The tab may have changed (click, ⌘L, ⌘T, ⌃Tab, Return, or the 1 s check): read the site again.
@@ -283,10 +346,19 @@ static uint16_t Today(void) {
 }
 
 static void SaveLearned(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("dev.hieuvd.opentelex.learned-save", DISPATCH_QUEUE_SERIAL);
+    });
     size_t size = ot_engine_learned_encode(_engine, NULL, 0);
     NSMutableData *data = [NSMutableData dataWithLength:size];
     ot_engine_learned_encode(_engine, data.mutableBytes, size);
-    [[NSUserDefaults standardUserDefaults] setObject:data forKey:@"Learned"];
+    NSData *snapshot = [data copy];
+    // Never block the event-tap callback on UserDefaults IPC.
+    dispatch_async(queue, ^{
+        [[NSUserDefaults standardUserDefaults] setObject:snapshot forKey:@"Learned"];
+    });
 }
 
 static void SaveLearnedIfChanged(void) {
@@ -464,6 +536,10 @@ static BOOL ShouldUseRecommendWorkaround(NSString* topApp) {
     if (!vFixRecommendBrowser) return NO;
     if (IsSpotlightVisible()) return NO;
     if (topApp == nil) return YES;
+    // web apps installed from Chrome/Edge/Brave (Facebook, Messenger…) have no address bar to
+    // autocomplete; the extra character and backspace only make heavy editors lag
+    for (NSString *browser in @[@"com.google.Chrome.app.", @"com.microsoft.edgemac.app.", @"com.brave.Browser.app."])
+        if ([topApp hasPrefix:browser]) return NO;
     return ![_recommendWorkaroundDisabledApp containsObject:topApp];
 }
 
@@ -471,10 +547,74 @@ static BOOL ShouldUseSelectionReplacement(NSString* topApp) {
     return IsSpotlightVisible() || [_recommendWorkaroundDisabledApp containsObject:topApp];
 }
 
+/// Replace the `backspaces` characters before the caret with `chars` in the focused text field,
+/// by accessibility. NO when the field won't say where the caret is or refuses: type it instead.
+static BOOL ReplaceByAccessibility(int backspaces, const UniChar *chars, int n) {
+    AXUIElementRef wide = AXUIElementCreateSystemWide();
+    AXUIElementSetMessagingTimeout(wide, 0.1);
+    CFTypeRef focused = NULL;
+    AXUIElementCopyAttributeValue(wide, kAXFocusedUIElementAttribute, &focused);
+    CFRelease(wide);
+    if (!focused) return NO;
+    BOOL done = NO;
+    AXUIElementRef field = (AXUIElementRef)focused;
+    CFTypeRef rangeValue = NULL;
+    CFRange range;
+    if (CFGetTypeID(focused) == AXUIElementGetTypeID() &&
+        AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute, &rangeValue) == kAXErrorSuccess && rangeValue &&
+        AXValueGetValue((AXValueRef)rangeValue, kAXValueTypeCFRange, &range) &&
+        (range.length == 0 || backspaces == 0) && range.location >= backspaces) {
+        CFRange replace = CFRangeMake(range.location - backspaces, backspaces + range.length);
+        AXValueRef replaceValue = AXValueCreate(kAXValueTypeCFRange, &replace);
+        NSString *text = [NSString stringWithCharacters:chars length:n];
+        done = AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, replaceValue) == kAXErrorSuccess &&
+               AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute, (__bridge CFStringRef)text) == kAXErrorSuccess;
+        CFRelease(replaceValue);
+        if (!done) KLOG(@"sent        [accessibility refused, typing it]");
+    }
+    if (rangeValue) CFRelease(rangeValue);
+    CFRelease(focused);
+    return done;
+}
+
 /** Delete `r->backspaces` characters, type `r->text`, then (REPLACE_THEN_KEY) the pressed key. */
 static void ApplyResult(const OTResult *r, CGEventRef event) {
     NSString *app = FRONT_APP;
     int backspaces = r->backspaces;
+
+    UniChar chars[OT_MAX_TEXT * 2 + 8];
+    int n = 0;
+    for (int i = 0; i < r->len; i++) {
+        uint32_t cp = r->text[i];
+        if (cp > 0xFFFF) { // never for Vietnamese, but keep the UTF-16 right
+            cp -= 0x10000;
+            chars[n++] = (UniChar)(0xD800 + (cp >> 10));
+            chars[n++] = (UniChar)(0xDC00 + (cp & 0x3FF));
+        } else {
+            chars[n++] = (UniChar)cp;
+        }
+    }
+    bool sendKeyAfter = false;
+    if (r->action == OT_ACTION_REPLACE_THEN_KEY) {
+        // the key itself, as the keyboard layout typed it (space, ".", "?"…)
+        UniChar typed[4];
+        UniCharCount len = 0;
+        CGEventKeyboardGetUnicodeString(event, 4, &len, typed);
+        if (len > 0 && typed[0] >= 0x20 && typed[0] != 0x7F) {
+            for (UniCharCount i = 0; i < len; i++) chars[n++] = typed[i];
+        } else {
+            sendKeyAfter = true; // Enter, Tab, arrows: send the key itself
+        }
+    }
+
+    // Launcher panels (Raycast, Alfred): straight into the text field by accessibility. Some
+    // drop the typed-text events (Raycast on an M4 kept the backspaces, lost the letters).
+    if (_panelApp && ReplaceByAccessibility(backspaces, chars, n)) {
+        if (sendKeyAfter) PostKey(_keycode, CGEventGetFlags(event));
+        KLOG(@"sent        [accessibility] bs=%d \"%@\"%@", backspaces, KeyLogText([NSString stringWithCharacters:chars length:n]),
+             sendKeyAfter ? @" +key" : @"");
+        return;
+    }
 
     // Autocomplete in browsers selects the suggested rest of the word: the first
     // backspace would only remove that selection. Type an empty character first.
@@ -505,30 +645,6 @@ static void ApplyResult(const OTResult *r, CGEventRef event) {
     }
     for (int i = 0; i < backspaces; i++) SendBackspace();
 
-    UniChar chars[OT_MAX_TEXT * 2 + 8];
-    int n = 0;
-    for (int i = 0; i < r->len; i++) {
-        uint32_t cp = r->text[i];
-        if (cp > 0xFFFF) { // never for Vietnamese, but keep the UTF-16 right
-            cp -= 0x10000;
-            chars[n++] = (UniChar)(0xD800 + (cp >> 10));
-            chars[n++] = (UniChar)(0xDC00 + (cp & 0x3FF));
-        } else {
-            chars[n++] = (UniChar)cp;
-        }
-    }
-    bool sendKeyAfter = false;
-    if (r->action == OT_ACTION_REPLACE_THEN_KEY) {
-        // the key itself, as the keyboard layout typed it (space, ".", "?"…)
-        UniChar typed[4];
-        UniCharCount len = 0;
-        CGEventKeyboardGetUnicodeString(event, 4, &len, typed);
-        if (len > 0 && typed[0] >= 0x20 && typed[0] != 0x7F) {
-            for (UniCharCount i = 0; i < len; i++) chars[n++] = typed[i];
-        } else {
-            sendKeyAfter = true; // Enter, Tab, arrows: send the key itself
-        }
-    }
     if (vSendKeyStepByStep) {
         for (int i = 0; i < n; i++) SendString(&chars[i], 1);
     } else {
@@ -828,6 +944,12 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
 
     if (type == kCGEventKeyDown)
         RecordTypedKey(event, _keycode, _flag);
+    // a shortcut may open a launcher panel (never asked here: AX calls can take a while)
+    if (type == kCGEventKeyDown && !_panelApp &&
+        (_flag & (kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl))) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFocusedPanel(); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 450 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFocusedPanel(); });
+    }
 
     if (type != kCGEventKeyDown && type != kCGEventKeyUp &&
         type != kCGEventLeftMouseDown && type != kCGEventRightMouseDown)
@@ -849,7 +971,7 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
         (type == kCGEventKeyDown && IsNavigationKey(_keycode)))
         _caretMoved = true;
 
-    if (vLanguage == 0) // English
+    if (vLanguage == 0 && (!vAutoCorrect || IsCodeApp(_frontMostApp))) // English without autocorrect
         return event;
 
     // a click may move the cursor anywhere; a fix waiting for the end of the sentence
@@ -888,8 +1010,8 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
 #endif
     if (_caretMoved && !IsNavigationKey(_keycode)) {
         _caretMoved = false;
-        // only a letter typed on its own can be a tone or mark key
-        if (!OTHER_CONTROL_KEY && !(_keycode == kVK_Delete || _keycode == kVK_ForwardDelete)) {
+        // only a letter typed on its own can be a tone or mark key (Vietnamese mode only)
+        if (vLanguage != 0 && !OTHER_CONTROL_KEY && !(_keycode == kVK_Delete || _keycode == kVK_ForwardDelete)) {
             UniChar ch[4];
             UniCharCount len = 0;
             CGEventKeyboardGetUnicodeString(event, 4, &len, ch);

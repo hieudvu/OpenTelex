@@ -129,7 +129,7 @@ defaults	ai <r 	ải
 # keep English: the keys of an English word whose Vietnamese reading is rare or none
 defaults	test 	test 
 defaults	issue 	issue 
-defaults	off 	off 
+defaults	off 	of 
 defaults	doesn't 	doesn't 
 defaults	I think this is good 	I think this is good 
 defaults	cais test nayf 	cái test này 
@@ -158,7 +158,7 @@ defaults	nginx 	nginx
 defaults	Nginx 	Nginx 
 # a doubled tone key that makes a far commoner English word: car (not the name Carr); off stays off
 defaults	carr 	car 
-defaults	off 	off 
+defaults	off 	of 
 defaults	test << test 	tét test 
 # and undoing a learned fix turns it off
 defaults	khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn <<<<<<khoong khogn << khogn 	không không không không khogn khogn 
@@ -276,7 +276,7 @@ defaults	uXX 	uX
 defaults	Ass	As
 defaults	HoaFF	HoaF
 # but keys that are an English word were meant
-defaults	off 	off 
+defaults	off 	of 
 defaults	issue 	issue 
 # f, j, z never start a Vietnamese word; short keys need a common fix
 defaults	fanh 	fanh 
@@ -326,7 +326,7 @@ defaults	all 	all
 defaults	will 	will 
 defaults	see 	see 
 defaults	too 	too 
-defaults	off 	off 
+defaults	off 	of 
 # Backspace twice after a fix gives the keys typed
 defaults	ttreen <<	ttreen
 # z, f, w, j allowed (on by default): English words with them stay; f/j gibberish is not "fixed"
@@ -556,7 +556,7 @@ defaults	QUsa 	QUá
 defaults	hoaff 	hoaf 
 defaults	tesst 	test 
 defaults	issue 	issue 
-defaults	off 	off 
+defaults	off 	of 
 defaults	carr 	car 
 defaults	jazz 	jazz 
 defaults	lasso 	lasso 
@@ -627,6 +627,33 @@ defaults	offboard 	offboard
 defaults	marrkdown 	markdown 
 defaults	currsor 	cursor 
 defaults	currsors 	cursors 
+defaults	gox `off` 	gõ `of` 
+defaults	nos ra `offf` 	nó ra `off` 
+defaults	`isset` 	`isset` 
+defaults	offf 	off 
+defaults	cais nayf o<off roofi 	cái này of rồi 
+defaults	autocorrrect 	autocorrect 
+defaults	commmit 	commit 
+defaults	cooos 	cố 
+defaults	pass 	pass 
+defaults	miss 	miss 
+defaults	errorMessage 	errorMessage 
+defaults	sessionid 	sessionid 
+defaults	lamff 	lamf 
+defaults	sorryyy 	sorryyy 
+defaults	its 	ít 
+defaults	its nhaats 	ít nhất 
+defaults	gox cuiws ra 	gõ cứi ra 
+defaults	cuiws 	cứi 
+defaults	gox nix 	gõ nĩ 
+defaults	gox nix ddi	gõ nĩ đi
+defaults	caanf fix 	cần fix 
+defaults	chayj test 	chạy test 
+defaults	caif nginx 	cài nginx 
+defaults	lisst off 	list of 
+defaults	turn off the light 	turn off the light 
+defaults	turn offf the light 	turn off the light 
+defaults	off 	of 
 defaults	isset 	isset 
 defaults	errno 	errno 
 defaults	sessionid 	sessionid 
@@ -675,7 +702,7 @@ defaults	ASS 	AS
 defaults	barr 	bar 
 defaults	diss 	dis 
 defaults	lass 	las 
-defaults	off 	off 
+defaults	off 	of 
 defaults	issue 	issue 
 defaults	miss 	miss 
 defaults	pass 	pass 
@@ -731,7 +758,7 @@ defaults	tooi max. 	tôi mã.
 # a word deleted whole with Backspace and typed again is a new word; an abbreviation in capitals takes a letter as typed in one go; a word undone by hand stays plain after Backspace; marks the person edited in a word are not turned into keys never typed
 defaults	ddeer minhf xem<<<test laij 	để mình test lại 
 defaults	ddax fi<<fix bug 	đã fix bug 
-defaults	cais nayf o<off roofi 	cái này off rồi 
+defaults	cais nayf o<offf roofi 	cái này off rồi 
 defaults	tooi ngoif<<<<nguwowf 	tôi người 
 defaults	ex <<<sex 	sẽ 
 defaults	vieetj <<s 	viế 
@@ -926,3 +953,30 @@ defaults	is it ok 	is it ok
 defaults	this nghieemj 	thí nghiệm 
 defaults	the cars 	the cars 
 defaults	tooi cars 	tôi cá 
+# 1-edit English autocorrect in Vietnamese mode (after Vietnamese too, when keys don't read as Vietnamese)
+defaults	minhf reutrn 	mình return 
+defaults	minhf dungf fucntion nayf 	mình dùng function này 
+defaults	cais probllem nayf 	cái problem này 
+defaults	writting 	writing 
+defaults	helo world 	hello world 
+defaults	comit 	commit 
+defaults	mesage 	message 
+defaults	funtion 	function 
+defaults	progam 	program 
+defaults	databse 	database 
+defaults	reeview 	review 
+defaults	feeature 	feature 
+defaults	prooject 	project 
+defaults	helllo 	hello 
+defaults	functuon 	function 
+defaults	problrm 	problem 
+defaults	probllem << 	probllem 
+# two-word revisable undo with Backspace twice
+defaults	been to <<	bên to
+# one undo on a two-language word does not break clear English context
+defaults	too << |this is too good 	tô this is too good 
+# English mode: no Telex marks, English autocorrect + Backspace-twice undo
+enmode	tooi car this test 	tooi car this test 
+enmode	reutrn fucntion probllem helo funtion autocorrrect 	return function problem hello function autocorrect 
+enmode	reutrn << 	reutrn 
+enmode	https://docs.rs/reutrn 	https://docs.rs/reutrn 
