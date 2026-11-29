@@ -122,8 +122,8 @@ defaults	api 	api
 defaults	Oke 	Oke 
 # Backspace twice puts back what Telex made, and keeps it; typing on after one goes on with it
 defaults	nguwowf <<	ngườ
-defaults	too <<	tô
-defaults	too << 	tô 
+defaults	too <<	too
+defaults	too << 	too 
 defaults	ata <s 	ất 
 defaults	ai <r 	ải 
 # keep English: the keys of an English word whose Vietnamese reading is rare or none
@@ -324,8 +324,8 @@ defaults	account 	account
 defaults	address 	address 
 defaults	all 	all 
 defaults	will 	will 
-defaults	see 	see 
-defaults	too 	too 
+defaults	see 	sê 
+defaults	too 	tô 
 defaults	off 	of 
 # Backspace twice after a fix gives the keys typed
 defaults	ttreen <<	ttreen
@@ -718,8 +718,8 @@ defaults	tokio 	tokio
 defaults	serde 	serde 
 defaults	bufio 	bufio 
 defaults	tmux 	tmux 
-defaults	ref ddeens docs 	ref đến docs 
-defaults	tooi ddocj docs 	tôi đọc docs 
+defaults	ref ddeens docs 	rè đến dóc 
+defaults	tooi ddocj docs 	tôi đọc dóc 
 defaults	cais res nayf 	cái res này 
 # inside a URL, an email address, a path, a --flag or backticks the keys are what was meant
 defaults	https://docs.google.com/spreadsheets/d/abc 	https://docs.google.com/spreadsheets/d/abc 
@@ -973,8 +973,17 @@ defaults	problrm 	problem
 defaults	probllem << 	probllem 
 # two-word revisable undo with Backspace twice
 defaults	been to <<	bên to
-# one undo on a two-language word does not break clear English context
-defaults	too << |this is too good 	tô this is too good 
+# Vietnamese first (Direction B): real Vietnamese syllables (>= 1/M) stay Vietnamese alone or after Vietnamese,
+# while English context flips them back ("I have seen", "seen it", "this is", "too bad", "has been")
+defaults	seen 	sên 
+defaults	chaos 	cháo 
+defaults	chef 	chè 
+defaults	con seen 	con sên 
+defaults	oocs seen 	ốc sên 
+defaults	seen it 	seen it 
+defaults	I have seen 	I have seen 
+defaults	too << |this is too good 	too this is too good 
+defaults	seen << |I have seen 	seen I have seen 
 # English mode: no Telex marks, English autocorrect + Backspace-twice undo
 enmode	tooi car this test 	tooi car this test 
 enmode	reutrn fucntion probllem helo funtion autocorrrect 	return function problem hello function autocorrect 

@@ -534,7 +534,7 @@ static BOOL IsSpotlightVisible(void) {
 
 static BOOL ShouldUseRecommendWorkaround(NSString* topApp) {
     if (!vFixRecommendBrowser) return NO;
-    if (IsSpotlightVisible()) return NO;
+    if (_panelApp != nil || IsSpotlightVisible()) return NO;
     if (topApp == nil) return YES;
     // web apps installed from Chrome/Edge/Brave (Facebook, Messenger…) have no address bar to
     // autocomplete; the extra character and backspace only make heavy editors lag
@@ -547,8 +547,29 @@ static BOOL ShouldUseSelectionReplacement(NSString* topApp) {
     return IsSpotlightVisible() || [_recommendWorkaroundDisabledApp containsObject:topApp];
 }
 
+/// Read the focused field's string value via Accessibility, or nil.
+static NSString *CopyAXStringValue(AXUIElementRef field) {
+    CFTypeRef val = NULL;
+    if (AXUIElementCopyAttributeValue(field, kAXValueAttribute, &val) != kAXErrorSuccess || !val) return nil;
+    NSString *s = (CFGetTypeID(val) == CFStringGetTypeID()) ? [(__bridge NSString *)val copy] : nil;
+    CFRelease(val);
+    return s;
+}
+
+/// A one-line text field (a launcher's search box): not a text area, not a rich editor.
+static BOOL IsOneLineTextField(AXUIElementRef field) {
+    CFTypeRef role = NULL;
+    BOOL yes = AXUIElementCopyAttributeValue(field, kAXRoleAttribute, &role) == kAXErrorSuccess && role &&
+               CFGetTypeID(role) == CFStringGetTypeID() && CFEqual(role, kAXTextFieldRole);
+    if (role) CFRelease(role);
+    return yes;
+}
+
 /// Replace the `backspaces` characters before the caret with `chars` in the focused text field,
-/// by accessibility. NO when the field won't say where the caret is or refuses: type it instead.
+/// by accessibility, and read the field back: a field may answer "done" and change nothing
+/// (Raycast 2's search box, a web view, only selects the characters; the next key then typed
+/// over them: "cos gif" gave "c g"). A one-line field is then written whole; anything else gets
+/// its caret back and NO: type it instead.
 static BOOL ReplaceByAccessibility(int backspaces, const UniChar *chars, int n) {
     AXUIElementRef wide = AXUIElementCreateSystemWide();
     AXUIElementSetMessagingTimeout(wide, 0.1);
@@ -558,6 +579,7 @@ static BOOL ReplaceByAccessibility(int backspaces, const UniChar *chars, int n) 
     if (!focused) return NO;
     BOOL done = NO;
     AXUIElementRef field = (AXUIElementRef)focused;
+    AXUIElementSetMessagingTimeout(field, 0.1);
     CFTypeRef rangeValue = NULL;
     CFRange range;
     if (CFGetTypeID(focused) == AXUIElementGetTypeID() &&
@@ -565,12 +587,49 @@ static BOOL ReplaceByAccessibility(int backspaces, const UniChar *chars, int n) 
         AXValueGetValue((AXValueRef)rangeValue, kAXValueTypeCFRange, &range) &&
         (range.length == 0 || backspaces == 0) && range.location >= backspaces) {
         CFRange replace = CFRangeMake(range.location - backspaces, backspaces + range.length);
-        AXValueRef replaceValue = AXValueCreate(kAXValueTypeCFRange, &replace);
         NSString *text = [NSString stringWithCharacters:chars length:n];
-        done = AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, replaceValue) == kAXErrorSuccess &&
-               AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute, (__bridge CFStringRef)text) == kAXErrorSuccess;
+        NSString *oldValue = CopyAXStringValue(field);
+        NSString *expected = (oldValue && replace.location + replace.length <= (CFIndex)oldValue.length)
+            ? [oldValue stringByReplacingCharactersInRange:NSMakeRange(replace.location, replace.length) withString:text]
+            : nil;
+        CFRange newCaret = CFRangeMake(replace.location + (CFIndex)text.length, 0);
+
+        AXValueRef replaceValue = AXValueCreate(kAXValueTypeCFRange, &replace);
+        if (AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, replaceValue) == kAXErrorSuccess &&
+            AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute, (__bridge CFStringRef)text) == kAXErrorSuccess) {
+            if (expected) {
+                NSString *after = CopyAXStringValue(field);
+                done = [after isEqualToString:expected];
+            } else {
+                CFTypeRef afterRangeVal = NULL;
+                CFRange afterRange;
+                if (AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute, &afterRangeVal) == kAXErrorSuccess &&
+                    afterRangeVal && AXValueGetValue((AXValueRef)afterRangeVal, kAXValueTypeCFRange, &afterRange)) {
+                    done = (afterRange.location == newCaret.location && afterRange.length == 0);
+                }
+                if (afterRangeVal) CFRelease(afterRangeVal);
+            }
+        }
         CFRelease(replaceValue);
-        if (!done) KLOG(@"sent        [accessibility refused, typing it]");
+
+        // The selected text was not replaced: write the whole value instead. Only in a one-line
+        // field: a web view clears the field and types the value again, which would flatten a
+        // note or a long message (Raycast Notes, AI chat) for one changed letter.
+        if (!done && expected && IsOneLineTextField(field)) {
+            AXValueRef caretValue = AXValueCreate(kAXValueTypeCFRange, &newCaret);
+            if (AXUIElementSetAttributeValue(field, kAXValueAttribute, (__bridge CFStringRef)expected) == kAXErrorSuccess) {
+                AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, caretValue);
+                NSString *after = CopyAXStringValue(field);
+                done = [after isEqualToString:expected];
+            }
+            CFRelease(caretValue);
+        }
+
+        if (!done) {
+            // Put the caret back so we never leave characters highlighted for the next key to overwrite.
+            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute, rangeValue);
+            KLOG(@"sent        [accessibility refused/no-op, typing it]");
+        }
     }
     if (rangeValue) CFRelease(rangeValue);
     CFRelease(focused);

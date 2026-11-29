@@ -211,6 +211,9 @@ fn a_real_word_is_never_changed_by_the_next() {
             continue; // an English word wins alone ("the"): not this test's business
         }
         for (next, _, _) in nexts {
+            if opentelex_engine::correct::english_pair(keys, next) > 0.0 {
+                continue; // an English pair ("its own", "this car"): revisable on purpose
+            }
             let got = typed(&format!("{keys} {next} "));
             checked += 1;
             if got.split(' ').next() != Some(word.as_str()) {
