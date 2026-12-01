@@ -929,6 +929,11 @@ defaults	cais test nayf 	cái test này
 # English kept against a Vietnamese word, undone once with Backspace twice: learned at once,
 # after digits or signs a common Vietnamese word comes first; Backspace twice gives the English keys
 defaults	1/2 too << 	1/2 too 
+# English kept for keys with one d where đ was meant ("down" for đơn): the next word that goes
+# with the đ word far more than chance takes it back ("đơn điệu"); anything else leaves English
+defaults	ddoanj nayf down ddieeuj 	đoạn này đơn điệu 
+defaults	ddoanj nayf down roofi 	đoạn này down rồi 
+defaults	scroll down ddi 	scroll down đi 
 # a word put back by Backspace twice, then its own tone key: the tone wanted, not taken off
 # ("nix " is nix, ⌫⌫ gives nĩ, and x typed as if the second ⌫ had taken it: still nĩ)
 defaults	nix <<x 	nĩ 

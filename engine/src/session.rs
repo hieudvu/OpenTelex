@@ -1040,12 +1040,32 @@ impl Engine {
         // unless the next word goes with its Vietnamese reading far more than chance: "its
         // nhất" is ít nhất, "been kia" bên kia, "max nguồn" mã nguồn, "this nghiệm" thí nghiệm
         if typed == text {
-            let telex = self.word.render(opts);
-            let lower: Vec<char> = telex.iter().flat_map(|c| c.to_lowercase()).collect();
+            let mut telex = self.word.render(opts);
+            let mut lower: Vec<char> = telex.iter().flat_map(|c| c.to_lowercase()).collect();
+            // one d where đ was meant ("down" for đơn: dơn is hardly a word, đơn is): the đ word,
+            // which the next word must go with more than English wins over it, and by a slip more
+            let mut slip_gap = None;
+            if telex != typed && self.keys[0].0 == 'd' && self.keys[1].0 != 'd' {
+                let mut w = self.word.clone();
+                if let Some(l) = w.letters.first_mut().filter(|l| l.base == 'd') {
+                    l.stroke = true;
+                    let stroked = w.render(opts);
+                    let stroked_lower: Vec<char> = stroked.iter().flat_map(|c| c.to_lowercase()).collect();
+                    let score = |t: &[char]| crate::correct::listed(t, opts).then(|| crate::correct::vietnamese_score(t, opts)).flatten();
+                    if score(&stroked_lower).is_some_and(|v| score(&lower).is_none_or(|d| v > d + 2.0)) {
+                        slip_gap = Some(crate::correct::english_margin(&raw, &stroked_lower, lean, opts, &self.learned.style).unwrap_or(0.0).max(0.0) + 1.0);
+                        telex = stroked;
+                        lower = stroked_lower;
+                    }
+                }
+            }
             if telex == typed || self.edited || self.pinned || !crate::correct::listed(&lower, opts) || self.learned_word(opts, Some(' ')).is_some() {
                 return None;
             }
             // (kept on the score alone: not a name, code, or a word this person taught)
+            if let Some(gap) = slip_gap.filter(|g| g.is_finite()) {
+                return Some(Revisable { start, len: text.len(), other: telex, to: Context::Vietnamese, gap, sep: ' ', name: false });
+            }
             let margin = crate::correct::english_margin(&raw, &lower, lean, opts, &self.learned.style)?;
             return (margin > 0.0 && margin.is_finite()).then_some(Revisable { start, len: text.len(), other: telex, to: Context::Vietnamese, gap: margin, sep: ' ', name: false });
         }
