@@ -331,7 +331,12 @@ impl Engine {
         self.reset();
         let chars: Vec<char> = before.chars().collect();
         self.line = chars[chars.len().saturating_sub(64)..].to_vec();
-        let start = self.line.iter().rposition(|&ch| !is_word_char(ch)).map(|i| i + 1).unwrap_or(0);
+        let mut start = self.line.iter().rposition(|&ch| !is_word_char(ch)).map(|i| i + 1).unwrap_or(0);
+        // digits first: no word starts with them when typed ("1khoangr" is 1khoảng), so the word
+        // starts after them ("[Image #1]" chips read as text, "lúc 10"); "v1" stays one word
+        while self.line.get(start).is_some_and(|c| c.is_ascii_digit()) {
+            start += 1;
+        }
         let text: Vec<char> = self.line[start..].to_vec();
         if text.is_empty() {
             return;

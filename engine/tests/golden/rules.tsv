@@ -178,6 +178,11 @@ defaults	{giua}wx 	giữa
 defaults	{tieng}es 	tiếng 
 defaults	{Viet}ej	Việt
 defaults	{cua}r	của
+# the caret after a number ("[Image #1]" chips read as text, "lúc 10"): a word starts there,
+# as it does typed ("1khoangr" is 1khoảng); a digit inside a word stays in it ("v1")
+defaults	{của t Image #1}khoangr 	của t Image #1khoảng 
+defaults	{lúc 10}khoangr 	lúc 10khoảng 
+defaults	{v1}khoangr 	v1khoangr 
 defaults	{nam}n	namn
 defaults	{text}s	texts
 defaults	{Toi di }x	Toi di x
