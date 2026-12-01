@@ -381,6 +381,10 @@ impl Engine {
 
     pub fn key(&mut self, key: Key, mods: Modifiers) -> Output {
         if mods.command {
+            // ⌘Z right after a fix: the app takes it back, learned as Backspace twice is
+            if key == Key::Char('z') && !mods.shift {
+                self.learn_from_command_z();
+            }
             self.reset();
             return Output::pass();
         }
@@ -863,6 +867,27 @@ impl Engine {
         if opts.learn && u.start <= start && shown.trim_end_matches('.') == u.plain {
             self.learn_from_undo(opts, &u);
         }
+    }
+
+    /// ⌘Z with the fix just made still on screen (and the key after it, or not: the first
+    /// Backspace taken): that fix was not wanted. Not for a word left alone (see `left_alone`).
+    fn learn_from_command_z(&mut self) {
+        let Some(u) = self.undo.take() else { return };
+        let end = u.start + u.fixed.len();
+        let on_screen = self.line.get(u.start..end) == Some(&u.fixed[..]) && (self.line.len() == end || self.line.len() == end + 1);
+        if !self.opts.learn || u.left_alone || !on_screen || !(2..=11).contains(&u.keys.len()) || !u.keys.iter().all(|&(c, _)| c.is_ascii_lowercase()) {
+            return;
+        }
+        let undone = Undone {
+            start: u.start,
+            keys: u.keys.iter().map(|&(c, _)| c).collect(),
+            plain: u.plain.iter().flat_map(|c| c.to_lowercase()).collect::<String>().trim_end_matches('.').to_string(),
+            fixed: u.fixed.iter().flat_map(|c| c.to_lowercase()).collect::<String>().trim_end_matches('.').to_string(),
+            before: u.before.clone(),
+            regional: u.regional.clone(),
+        };
+        let opts = self.opts;
+        self.learn_from_undo(&opts, &undone);
     }
 
     /// A fix was undone and the word left as it was put back.

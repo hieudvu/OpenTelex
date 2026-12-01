@@ -953,11 +953,18 @@ defaults	fucntion 	function
 defaults	Teh 	The 
 defaults	reutrn << 	reutrn 
 defaults	adn 	adn 
+# typing Vietnamese, three letters swap only into a very common word ("the", "and"): "agy" is
+# someone's own word (Antigravity), not "gay"
+defaults	cho agy 	cho agy 
+defaults	agy 	agy 
+defaults	hte 	the 
+enmode	agy 	gay 
 # "đóe": đéo as people like to write it (ngọng), typed on purpose: no slip of đó
 defaults	ddoes 	đoé 
 defaults	nef ddoes 	nè đoé 
 defaults,oldtone	nef ddoes 	nè đóe 
 defaults	ddeso 	đéo 
+defaults	account sinj ko sinj 	account sịn ko sịn 
 defaults	fmt 	fmt 
 # a vowel typed twice in keys that are no word: the English word ("deev" is dev), never a file name
 defaults	cos deev 	có dev 

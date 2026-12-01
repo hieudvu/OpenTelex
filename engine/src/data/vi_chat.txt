@@ -1,4 +1,6 @@
 # Syllables chat writes on purpose that neither list has: teen and "ngọng" spellings of real
-# words ("đóe" for đéo). Each is a word someone writes (never a slip to fix, never turned back
-# into its keys), but autocorrect never makes one. Written as shown on screen; one per line.
+# words ("đóe" for đéo, "sịn" for xịn). Each is a word someone writes (never a slip to fix,
+# never turned back into its keys), but autocorrect never makes one. Written as shown on
+# screen; one per line.
 đóe
+sịn

@@ -209,3 +209,34 @@ fn caps_lock_brackets() {
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
+
+/// ⌘Z right after a fix is that fix undone (the app takes it back): learned as Backspace twice
+/// is ("cho agy" came out gay, ⌘Z, and again: those keys are left alone).
+#[test]
+fn command_z_undoes_a_fix() {
+    use opentelex_engine::{Key, Modifiers};
+    let cmd_z = |e: &mut Engine| {
+        e.key(Key::Char('z'), Modifiers { command: true, ..Default::default() });
+    };
+    // a Vietnamese fix: "nguwowf" is ngườ fixed to người
+    let mut e = Engine::new(opts("defaults"));
+    assert_eq!(type_keys(&mut e, "nguwowf "), "người ");
+    cmd_z(&mut e);
+    type_keys(&mut e, "|nguwowf ");
+    cmd_z(&mut e);
+    assert_eq!(type_keys(&mut e, "|nguwowf "), "ngườ ", "two ⌘Z after the fix: the keys left alone");
+    // an English fix: the keys are a word of this person's
+    let mut e = Engine::new(opts("defaults"));
+    for _ in 0..2 {
+        assert_eq!(type_keys(&mut e, "|reutrn "), "return ");
+        cmd_z(&mut e);
+    }
+    assert_eq!(type_keys(&mut e, "|reutrn "), "reutrn ");
+    // not after a word that was not fixed, and not long after
+    let mut e = Engine::new(opts("defaults"));
+    for _ in 0..3 {
+        type_keys(&mut e, "nguwowf cos ");
+        cmd_z(&mut e);
+    }
+    assert_eq!(type_keys(&mut e, "|nguwowf "), "người ");
+}

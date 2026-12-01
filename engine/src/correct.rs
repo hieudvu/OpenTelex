@@ -836,7 +836,9 @@ pub fn fix_english(raw: &str, before: &str, english_mode: bool) -> Option<String
                 swap_hits_3 += 1;
             }
         }
-        consider(ws, -1.2, 2.5, swap_floor);
+        // typing Vietnamese, three letters swap only into a very common word (300 per million:
+        // the, and, you, not; "agy" is someone's own word, not "gay")
+        consider(ws, -1.2, if n == 3 && !english_mode { 300f32.ln() } else { 2.5 }, swap_floor);
     }
     // 3-letter words: swap only, and must be unique ("adn" has both "and" and "dan")
     if n == 3 {
