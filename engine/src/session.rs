@@ -110,6 +110,9 @@ pub struct Engine {
     undo: Option<Undo>,
     /// The word was put back by that undo: it stays exactly as it is.
     pinned: bool,
+    /// ...and no key was typed since: its own tone key now is the tone wanted, not taken off
+    /// ("nix " ⌫⌫ gives nĩ; x typed as if the second ⌫ had taken the x is still nĩ).
+    just_put_back: bool,
     /// The word was reached with Backspace: no autocorrect or keep-English for it ("ai ⌫ r" is ải).
     edited: bool,
     /// Backspace cut the word to plain letters ("this⌫⌫his[" leaves t): what follows is typed
@@ -220,6 +223,9 @@ struct Undo {
     /// a fix of the word before by this one (regional spelling, or a slip the next word
     /// settled): the keys of the word it changed (`plain` may be two words)
     regional: Option<String>,
+    /// the word was left as Telex made it, and Backspace twice gives the keys: nothing is
+    /// learned from that (most often it was Backspace to delete: "thành nĩ ⌫⌫" is no "nix" wanted)
+    left_alone: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -261,6 +267,7 @@ impl Engine {
             revisable: None,
             undo: None,
             pinned: false,
+            just_put_back: false,
             edited: false,
             cut_plain: false,
             rebuilt: None,
@@ -357,6 +364,7 @@ impl Engine {
         self.temp_off_spelling = false;
         self.temp_off_engine = false;
         self.pinned = false;
+        self.just_put_back = false;
         self.edited = false;
         self.cut_plain = false;
         self.rebuilt = None;
@@ -419,6 +427,7 @@ impl Engine {
                         space_gone: false,
                         before: p.before,
                         regional: None,
+                        left_alone: false,
                     });
                 }
                 chain(first, second)
@@ -438,6 +447,7 @@ impl Engine {
     }
 
     fn key_now(&mut self, key: Key, mods: Modifiers) -> Output {
+        let just_put_back = std::mem::take(&mut self.just_put_back);
         match key {
             Key::Char(c) => {
                 let c = c.to_ascii_lowercase();
@@ -448,6 +458,18 @@ impl Engine {
                     // (Caps Lock also makes the ơ and ư of [ and ] capitals: "T]" is TƯ)
                     let caps = if c.is_ascii_lowercase() { mods.shift ^ mods.caps_lock } else { matches!(c, '[' | ']') && mods.caps_lock };
                     let typed = if caps { c.to_ascii_uppercase() } else { c };
+                    // (not in capitals: "UX ⌫⌫" is Ũ, and X then takes the mark back by hand, as
+                    // an abbreviation is typed; a capital first letter is a sentence start)
+                    let tone_again = just_put_back
+                        && self.pinned
+                        && !(caps && self.keys.iter().any(|&(_, k)| k))
+                        && !self.temp_off_engine
+                        && !self.opts.english_mode
+                        && crate::syllable::Tone::from_key(c).is_some_and(|t| t != crate::syllable::Tone::None && t == self.word.tone);
+                    if tone_again {
+                        // swallowed: the screen already shows what the key was typed for
+                        return Output { action: Action::Replace, backspaces: 0, text: Vec::new() };
+                    }
                     self.word_key(c, caps, typed)
                 } else {
                     self.break_key(Some(shifted(c, mods.shift)), key)
@@ -658,6 +680,7 @@ impl Engine {
                     space_gone: false,
                     before: self.before.clone(),
                     regional: Some(keys),
+                    left_alone: false,
                 });
             } else if let Some(plain) = revised_plain.filter(|_| printable.is_some()) {
                 self.undo = Some(Undo {
@@ -669,6 +692,7 @@ impl Engine {
                     space_gone: false,
                     before: self.before.clone(),
                     regional: None,
+                    left_alone: false,
                 });
             } else if smart && printable.is_some() && text != old {
                 self.undo = Some(Undo {
@@ -680,6 +704,7 @@ impl Engine {
                     space_gone: false,
                     before: self.before.clone(),
                     regional: None,
+                    left_alone: false,
                 });
             } else if deferred.is_some() || opts.english_mode {
                 // (Backspace twice undoes the fix once it is made)
@@ -689,8 +714,8 @@ impl Engine {
                 .or_else(|| self.rare_telex_word(&opts, printable, &text))
             {
                 // "1/2 too" came out tô as Vietnamese comes first, or "kaya" kây, a syllable hardly
-                // anyone writes: Backspace twice gives the keys back (and twice that, they are a
-                // word of this person's)
+                // anyone writes: Backspace twice gives the keys back, and teaches nothing (a word
+                // left alone, Backspace is as often to delete it: "thành nĩ ⌫⌫" is no "nix" wanted)
                 self.undo = Some(Undo {
                     start,
                     fixed: text.clone(),
@@ -700,6 +725,7 @@ impl Engine {
                     space_gone: false,
                     before: self.before.clone(),
                     regional: None,
+                    left_alone: true,
                 });
             }
             if self.line[from..] != tail[..] {
@@ -1794,7 +1820,7 @@ impl Engine {
                 // undone: these keys are better left as Telex makes them (or the fix learned
                 // for them was wrong)
                 // learned only once the word is left like that (not when they go on to retype it)
-                if self.opts.learn && (2..=11).contains(&u.keys.len()) && u.keys.iter().all(|&(c, _)| c.is_ascii_lowercase()) {
+                if self.opts.learn && !u.left_alone && (2..=11).contains(&u.keys.len()) && u.keys.iter().all(|&(c, _)| c.is_ascii_lowercase()) {
                     self.undone = Some(Undone {
                         start: u.start,
                         keys: u.keys.iter().map(|&(c, _)| c).collect(),
@@ -1820,6 +1846,7 @@ impl Engine {
                 self.keys = keys;
                 self.word_len = u.plain.len() - at;
                 self.pinned = true;
+                self.just_put_back = true;
                 return out;
             }
         }

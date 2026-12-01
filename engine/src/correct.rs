@@ -39,6 +39,7 @@ const ENGLISH: &str = include_str!("data/english.tsv");
 const DICTIONARY: &str = include_str!("data/vi_dictionary.txt");
 /// tests/train_lang_model.py: "OTLM", u32 buckets, f32 scale, f32 bias, i8 weights
 const SHORTHAND: &str = include_str!("data/vi_shorthand.txt");
+const CHAT: &str = include_str!("data/vi_chat.txt");
 const LANG_MODEL: &[u8] = include_bytes!("data/lang_model.bin");
 /// tests/gen_pairs.py: "OTPR", u32 count, sorted u32 hashes of "a b", then u8 PMI * 16 each
 const EN_PAIRS: &[u8] = include_bytes!("data/en_pairs.bin");
@@ -169,6 +170,9 @@ fn lists() -> &'static HashMap<String, Entry> {
         let mut out: HashMap<String, Entry> = HashMap::new();
         for k in DICTIONARY.lines().filter(|l| !l.starts_with('#')).filter_map(key) {
             out.insert(k, Entry { known: true, ..Entry::default() });
+        }
+        for k in CHAT.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(key) {
+            out.entry(k).or_default().known = true;
         }
         let mut counts: HashMap<String, f32> = HashMap::new();
         for l in SYLLABLES.lines().filter(|l| !l.starts_with('#')) {

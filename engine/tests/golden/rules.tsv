@@ -929,6 +929,16 @@ defaults	cais test nayf 	cái test này
 # English kept against a Vietnamese word, undone once with Backspace twice: learned at once,
 # after digits or signs a common Vietnamese word comes first; Backspace twice gives the English keys
 defaults	1/2 too << 	1/2 too 
+# a word put back by Backspace twice, then its own tone key: the tone wanted, not taken off
+# ("nix " is nix, ⌫⌫ gives nĩ, and x typed as if the second ⌫ had taken it: still nĩ)
+defaults	nix <<x 	nĩ 
+defaults	nix <<xx 	nix 
+defaults	nix <<s 	ní 
+defaults	Nix <<x 	Nĩ 
+# Backspace twice on a word left alone (Vietnamese first) gives the keys, but teaches nothing:
+# most often it was Backspace to delete ("thành nĩ ⌫⌫" for a typo), not "nix" wanted
+defaults	thanhf nix << luoon thanhf nix << luoon thanhf nix 	thành nix luôn thành nix luôn thành nĩ 
+defaults	1/2 too << 1/2 too << 1/2 too 	1/2 too 1/2 too 1/2 tô 
 # Vietnamese first at the start of a line or after digits and signs, for a common word; an English word next takes it back
 defaults	1/2 too 	1/2 tô 
 defaults	1/2 too)	1/2 tô)
@@ -943,6 +953,11 @@ defaults	fucntion 	function
 defaults	Teh 	The 
 defaults	reutrn << 	reutrn 
 defaults	adn 	adn 
+# "đóe": đéo as people like to write it (ngọng), typed on purpose: no slip of đó
+defaults	ddoes 	đoé 
+defaults	nef ddoes 	nè đoé 
+defaults,oldtone	nef ddoes 	nè đóe 
+defaults	ddeso 	đéo 
 defaults	fmt 	fmt 
 # a vowel typed twice in keys that are no word: the English word ("deev" is dev), never a file name
 defaults	cos deev 	có dev 
