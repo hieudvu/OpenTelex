@@ -55,6 +55,10 @@ BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
     NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
     // (also when the field gives no character count: the hint can still be its value)
     NSString *value = total <= 2000 ? CopyAttr(focused, kAXValueAttribute) : nil;
+    // a value longer or shorter than the count the field gives: the cursor is counted in
+    // other units than the text (Orca counts an image chip as one, its value spells it
+    // "Image #1"), so the text around it can't be found
+    if ([value isKindOfClass:[NSString class]] && total > 0 && (CFIndex)value.length != total) return NO;
     if ([value isKindOfClass:[NSString class]] && value.length <= 2000) {
         NSString *shown = [value stringByTrimmingCharactersInSet:blank];
         for (NSString *name in @[@"AXPlaceholderValue", (__bridge NSString *)kAXDescriptionAttribute,

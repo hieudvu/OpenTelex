@@ -886,6 +886,21 @@ static CGEventRef ResumeWordAtCaret(CGEventRef event, bool shift, bool capsLock,
     *handled = false;
     NSString *before, *after;
     if (!ReadTextAroundCaret(&before, &after)) return event;
+    // an image chip shortly before the cursor (Orca: "[Image #1]", spelled out in the text but
+    // one character where the cursor is counted): where the cursor is in that text is a guess
+    // ("Image|·#4" for a new line under the chips), so the key starts a new word
+    static NSRegularExpression *chip;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ chip = [NSRegularExpression regularExpressionWithPattern:@"Image #\\d+" options:0 error:nil]; });
+    // (a label the cursor cuts in two counts too: "…Image" + " #4")
+    NSString *around = [before stringByAppendingString:[after substringToIndex:MIN(after.length, (NSUInteger)6)]];
+    NSTextCheckingResult *m = [chip firstMatchInString:around options:0 range:NSMakeRange(0, around.length)];
+    if (m && m.range.location < before.length) {
+#ifdef OPENTELEX_DEVTOOLS
+        KLOG(@"resume      image chip before the cursor: new word");
+#endif
+        return event;
+    }
     // only right after a letter: before a word ("tôi |là" + s) the key starts a new word, it
     // must not change the one after the cursor ("tôi lá")
     unichar last = before.length ? [before characterAtIndex:before.length - 1] : ' ';
