@@ -6,6 +6,7 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import "KeyLog.h"
+#import <sys/stat.h>
 
 static NSString *const kEnabledKey = @"DevKeyLog";
 
@@ -46,7 +47,11 @@ static dispatch_queue_t Queue(void) {
 static NSFileHandle *FileFor(NSString *day) {
     static NSFileHandle *handle;
     static NSString *openDay;
-    if (handle && [openDay isEqualToString:day]) return handle;
+    // a cleaner app (Mole) may delete ~/Library/Logs/OpenTelex while the file is open: the
+    // lines would go on into a file no longer on disk, so it is made again
+    struct stat st;
+    bool gone = handle && (fstat(handle.fileDescriptor, &st) != 0 || st.st_nlink == 0);
+    if (handle && !gone && [openDay isEqualToString:day]) return handle;
     [handle closeAndReturnError:nil];
     handle = nil;
     NSFileManager *fm = NSFileManager.defaultManager;
