@@ -90,6 +90,24 @@ static bool IsTerminalApp(NSString *bundleId) {
     return [apps containsObject:bundleId];
 }
 
+/// Virtual machines and remote desktops: the keys go on to another computer as key codes, so
+/// typed text never arrives there, only the backspaces ("cos" gave "c" in VMware Fusion, like
+/// Raycast on the M4). OpenTelex stays out; the other computer types with its own input method.
+static bool IsRemoteApp(NSString *bundleId) {
+    static NSSet *apps;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        apps = [NSSet setWithArray:@[
+            @"com.vmware.fusion", @"com.parallels.desktop.console", @"com.parallels.desktop",
+            @"com.utmapp.UTM", @"org.virtualbox.app.VirtualBoxVM", @"org.virtualbox.app.VirtualBox",
+            @"com.microsoft.rdc.macos", @"com.microsoft.rdc.macos.beta", @"com.citrix.receiver.icaviewer.mac",
+            @"com.teamviewer.TeamViewer", @"com.anydesk.anydeskmacos", @"com.realvnc.vncviewer",
+            @"com.edovia.screens.mac", @"com.edovia.screens5.mac", @"com.p5sys.jump.mac.viewer",
+            @"com.apple.ScreenSharing", @"com.omnissa.horizon.client.mac", @"com.vmware.horizon"]];
+    });
+    return [apps containsObject:bundleId];
+}
+
 /// Terminals and code editors: a line there is a command or code, not a sentence ("ls" ⏎
 /// "git status" must not become "Git status"), and habits / regional spelling stay off.
 static bool IsCodeApp(NSString *bundleId) {
@@ -184,7 +202,8 @@ static void QueryFrontMostApp(void) {
         _frontHost = FrontBrowserHost(app);
     else if (!sameApp) // clicked to the front: the 1 s check reads its site after the button is up
         _frontHost = nil;
-    _frontExcluded = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"ExcludedApps"] containsObject:_frontMostApp];
+    _frontExcluded = [[[NSUserDefaults standardUserDefaults] arrayForKey:@"ExcludedApps"] containsObject:_frontMostApp] ||
+                     IsRemoteApp(_frontMostApp);
 }
 
 /// "bundle id|host": how a site is saved next to the apps.
@@ -210,7 +229,8 @@ static void ApplyRemembered(void) {
 
 void OnActiveAppChanged(void) {
     QueryFrontMostApp();
-    KLOG(@"app         now in front (Vietnamese %d)", vLanguage);
+    KLOG(@"app         now in front (Vietnamese %d)%@", vLanguage,
+         IsRemoteApp(_frontMostApp) ? @": keys go to another computer, OpenTelex stays out" : @"");
     if (_engine) { ot_engine_learned_set_day(_engine, Today()); SaveLearnedIfChanged(); }
     ApplyRemembered();
 }
