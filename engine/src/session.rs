@@ -1186,6 +1186,10 @@ impl Engine {
             Some(Some(w)) => return Some((w, true)),
             None => {}
         }
+        // a tone key bounced at the end of the word ("nghixx": nghix is no word, nghĩ a common one)
+        if let Some(w) = self.bounced_tone(opts, printable) {
+            return Some((w, true));
+        }
         // "đc", "đk", "đt", "đg": đ and consonants is shorthand typed on purpose (được, điều
         // kiện, điện thoại, đang), never "ddc" (but DDR, DDC in capitals are the keys)
         if self.d_shorthand() {
@@ -1780,6 +1784,53 @@ impl Engine {
             return left.is_ascii();
         }
         crate::correct::is_english(&left) || crate::correct::known_syllable(&left.chars().collect::<Vec<_>>())
+    }
+
+    /// The last key a tone key typed again right after itself, taking the tone back ("nghixx"
+    /// shows nghix), in lowercase (a capital first letter allowed), at the end of a word: the
+    /// word with that tone, when it is a common Vietnamese word and what is left is no word in
+    /// either language (nghĩ, làm, học), and the keys are no English word ("kiss", "boss"). The
+    /// key bounced; "uxx" (ux), "offf", "carr" and capitals ("UXX") are a tone taken back on
+    /// purpose and stay.
+    fn bounced_tone(&self, opts: &Options, printable: Option<char>) -> Option<Vec<char>> {
+        if !opts.autocorrect || !opts.spell_check || self.temp_off_engine || self.temp_off_spelling || self.edited || self.pinned {
+            return None;
+        }
+        // (not at a full stop: "arr.length", file names)
+        if !matches!(printable, Some(' ' | ',' | '?' | '!' | '\n')) || !self.word.frozen {
+            return None;
+        }
+        let n = self.keys.len();
+        if n < 3 || self.keys[1..].iter().any(|&(_, caps)| caps) || self.keys.iter().any(|&(c, _)| !c.is_ascii_lowercase()) {
+            return None;
+        }
+        let (a, b) = (self.keys[n - 2].0, self.keys[n - 1].0);
+        if a != b || !matches!(a, 's' | 'f' | 'r' | 'x' | 'j') {
+            return None;
+        }
+        // the word before the second key, which must not have been frozen yet
+        let mut w = Word::default();
+        for &(c, caps) in &self.keys[..n - 1] {
+            w.apply(c, caps, opts);
+        }
+        if w.frozen || w.tone == Tone::None {
+            return None;
+        }
+        let lower = |t: &[char]| t.iter().flat_map(|c| c.to_lowercase()).collect::<Vec<char>>();
+        let marked = w.render(opts);
+        let left = lower(&self.word.render(opts));
+        let left_s: String = left.iter().collect();
+        // (as letters: "lamf" read as a syllable would be làm itself)
+        let (lw, _) = word_from_text(&left, opts);
+        let syllable = !lw.frozen && syllable::check(&lw.letters, lw.tone, opts.rules(), syllable::Check::Exact) && crate::correct::seen_syllable(&left);
+        let raw: String = self.keys.iter().map(|&(c, _)| c).collect();
+        if crate::correct::is_english(&left_s) || crate::correct::is_english(&raw) || syllable {
+            return None;
+        }
+        // (20 per million: a neighbour key slipped onto the tone key makes rare words, "kess"
+        // meant kế is no ké, "truwownff" no trườn)
+        let common = crate::correct::listed(&lower(&marked), opts) && crate::correct::vietnamese_score(&lower(&marked), opts).is_some_and(|v| v >= 20f32.ln());
+        common.then_some(marked)
     }
 
     /// The lowercase keys of the current word, and its capitals, if the word may be

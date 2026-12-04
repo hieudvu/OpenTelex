@@ -269,9 +269,17 @@ defaults	Treeen 	Trên
 defaults	ttreen <<	ttreen
 defaults	khooong <<	khoong
 # a tone key typed twice takes the tone back on purpose: left as it shows, the keys are not
-# put back at the word end (UXX shows UX and stays UX)
-defaults	lamff 	lamf 
-defaults	hocjj 	hocj 
+# put back at the word end (UXX shows UX and stays UX); but at the end of a lowercase word,
+# when what is left is no word and the word with the tone a common Vietnamese one, the key
+# bounced: the tone is put back ("ddang nghixx" is đang nghĩ; ⌫⌫ gives nghix)
+defaults	lamff 	làm 
+defaults	hocjj 	học 
+defaults	ddang nghixx 	đang nghĩ 
+defaults	ddang nghixx <<	đang nghix
+defaults	Nghixx 	Nghĩ 
+defaults	uxx 	ux 
+defaults	`lamff` 	`lamf` 
+defaults	nghixxa 	nghĩa 
 defaults	UXX 	UX 
 defaults	gox UXX 	gõ UX 
 defaults	UXXX 	UXX 
@@ -558,7 +566,7 @@ defaults	nguwowf 	người
 # not slips: a tone taken back on purpose, English, abbreviations and names in capitals
 # (was QUsa: a tone key right after qu now waits for the vowel, as after gi: qusa is quá)
 defaults	QUsa 	QUá 
-defaults	hoaff 	hoaf 
+defaults	hoaff 	hoà 
 defaults	tesst 	test 
 defaults	issue 	issue 
 defaults	off 	of 
@@ -644,7 +652,6 @@ defaults	pass 	pass
 defaults	miss 	miss 
 defaults	errorMessage 	errorMessage 
 defaults	sessionid 	sessionid 
-defaults	lamff 	lamf 
 defaults	sorryyy 	sorryyy 
 defaults	its 	ít 
 defaults	its nhaats 	ít nhất 
