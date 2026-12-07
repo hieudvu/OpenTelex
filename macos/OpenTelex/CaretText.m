@@ -50,6 +50,20 @@ BOOL ReadTextAroundCaret(NSString **before, NSString **after) {
         *after = @"";
         return YES;
     }
+    // a web editor marked empty: its text is the hint (Zalo: "Nhập @, tin nhắn tới Vy" as the
+    // value, the cursor after "Vy", no description; only the "empty" class tells). A key then
+    // went on the name: "HIỀN" + e gave "ÈNe", "than" + j stayed "thanj".
+    id classes = CopyAttr(focused, CFSTR("AXDOMClassList"));
+    if ([classes isKindOfClass:[NSArray class]]) {
+        for (id c in (NSArray *)classes) {
+            if ([c isKindOfClass:[NSString class]] &&
+                ([c isEqualToString:@"empty"] || [c isEqualToString:@"is-empty"] || [c isEqualToString:@"is-editor-empty"])) {
+                *before = @"";
+                *after = @"";
+                return YES;
+            }
+        }
+    }
     // (Orca and other web views put the hint in the value and repeat it as the description:
     // "Ask anything, @ to mention files, / for commands" with no placeholder attribute)
     NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
