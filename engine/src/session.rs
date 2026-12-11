@@ -342,6 +342,16 @@ impl Engine {
             return;
         }
         let (word, keys) = word_from_text(&text, &self.word_opts());
+        // a word that can take no more Telex ("Deserts", an English word or code): what is typed
+        // next starts a word of its own. Some fields put the cursor right after a word that
+        // looks apart on screen (Orca: the closing ` of a code span, "Deserts|`"), and "suwr"
+        // stuck to it stayed suwr, never sử. Typing on at the end of such a word is plain
+        // letters either way.
+        if text.iter().all(|c| c.is_alphabetic())
+            && (word.frozen || !syllable::check(&word.letters, word.tone, self.opts.rules(), syllable::Check::Loose))
+        {
+            return;
+        }
         self.word = word;
         self.keys = keys;
         self.word_len = text.len();
@@ -1365,10 +1375,13 @@ impl Engine {
         let part = |s: &str| crate::correct::english_score(s).is_some_and(|e| e >= 3.0);
         let compound = (3..raw.len().saturating_sub(1)).any(|i| part(&raw[..i]) && part(&raw[i..]));
         let trimmed = raw.trim_end_matches(raw.chars().last().unwrap_or(' '));
-        if compound || (raw.len() - trimmed.len() >= 3 && word(&format!("{trimmed}{}", &raw[raw.len() - 1..]))) {
+        let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
+        // (held: the screen shows the letter three times too; "nooo" shows noo, the third o
+        // only took the ô back, it is not "no" held)
+        let held = |s: &str| s.chars().rev().take_while(|&c| Some(c) == s.chars().last()).count() >= 3;
+        if compound || (raw.len() - trimmed.len() >= 3 && held(&shown) && word(&format!("{trimmed}{}", &raw[raw.len() - 1..]))) {
             return false;
         }
-        let shown: String = self.word.render(opts).iter().flat_map(|c| c.to_lowercase()).collect();
         let Some(en) = crate::correct::english_score(&raw) else { return true };
         // all the keys make an English word too: the commoner of the two with the word before
         // ("list off" is list of, "turn off" stays turn off; "pass", "miss" stay; "offf" gives off)

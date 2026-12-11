@@ -76,6 +76,11 @@ nospell	giaacs	giấc
 restore	tesst 	test 
 restore	vieejt 	việt 
 restore	Zooom 	Zooom 
+# the third o only took the ô back: the screen (noo) stays, it is not "no" held down
+restore	nooo 	noo 
+defaults,restore	nooo 	noo 
+defaults,restore	`nooo`	`noo`
+defaults,restore	sorryyy 	sorryyy 
 upper	xin chaof. ban	xin chào. Ban
 zfwj	zoo	zô
 -	zoo	zoo
@@ -185,6 +190,9 @@ defaults	{lúc 10}khoangr 	lúc 10khoảng
 defaults	{v1}khoangr 	v1khoangr 
 defaults	{nam}n	namn
 defaults	{text}s	texts
+# a word that takes no more Telex: the next keys start a word of their own (Orca put the cursor after "Deserts" in a code span)
+defaults	{Deserts}suwr	Desertssử
+defaults	{Deserts}s	Desertss
 defaults	{Toi di }x	Toi di x
 # regional spelling (n/l, s/x, tr/ch, d/gi/r; tests/gen_regional.py): fixed by the word next to it
 defaults,regional	namf vieecj 	làm việc 
