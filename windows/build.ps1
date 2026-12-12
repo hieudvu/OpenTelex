@@ -8,36 +8,37 @@ param(
     [switch]$Zip
 )
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+# every path from this folder: the caller's folder stays as it was (CI runs this twice)
+$root = $PSScriptRoot
 
 if (-not $Version) {
-    $Version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+    $Version = (Select-String -Path "$root\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 }
 $target = if ($Arch -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
-$dist = Join-Path $PSScriptRoot "dist\$Arch"
+$dist = Join-Path $root "dist\$Arch"
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 
 $env:OPENTELEX_VERSION = $Version
-cargo build --release --target $target
+cargo build --release --target $target --manifest-path "$root\Cargo.toml"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # Native AOT looks for the C++ linker with vswhere
 $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-dotnet publish settings\OpenTelex.Settings.csproj -c Release -r "win-$Arch" -p:Platform=$Arch "-p:Version=$Version" -o "$dist\settings"
+dotnet publish "$root\settings\OpenTelex.Settings.csproj" -c Release -r "win-$Arch" -p:Platform=$Arch "-p:Version=$Version" -o "$dist\settings"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-Copy-Item "target\$target\release\OpenTelex.exe" $dist
+Copy-Item "$root\target\$target\release\OpenTelex.exe" $dist
 Get-ChildItem "$dist\settings" -Filter *.pdb | Remove-Item
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 "Built $dist, version $Version ({0:N0} MB)" -f $size
 
 if ($Zip) {
     # unzips to one OpenTelex folder: OpenTelex.exe next to settings\
-    $staging = Join-Path $PSScriptRoot "dist\zip-$Arch"
+    $staging = Join-Path $root "dist\zip-$Arch"
     if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
     New-Item -ItemType Directory "$staging\OpenTelex" | Out-Null
     Copy-Item "$dist\*" "$staging\OpenTelex" -Recurse
-    $archive = Join-Path $PSScriptRoot "dist\OpenTelex-$Version-windows-$Arch.zip"
+    $archive = Join-Path $root "dist\OpenTelex-$Version-windows-$Arch.zip"
     if (Test-Path $archive) { Remove-Item $archive }
     Compress-Archive -Path "$staging\OpenTelex" -DestinationPath $archive -CompressionLevel Optimal
     Remove-Item -Recurse -Force $staging
