@@ -104,7 +104,10 @@ static bool IsRemoteApp(NSString *bundleId) {
             @"com.microsoft.rdc.macos", @"com.microsoft.rdc.macos.beta", @"com.citrix.receiver.icaviewer.mac",
             @"com.teamviewer.TeamViewer", @"com.anydesk.anydeskmacos", @"com.realvnc.vncviewer",
             @"com.edovia.screens.mac", @"com.edovia.screens5.mac", @"com.p5sys.jump.mac.viewer",
-            @"com.apple.ScreenSharing", @"com.omnissa.horizon.client.mac", @"com.vmware.horizon"]];
+            @"com.apple.ScreenSharing", @"com.omnissa.horizon.client.mac", @"com.vmware.horizon",
+            // Continuo controls another Mac, which has its own OpenTelex: English here still
+            // fixed "thees" to "these" on the way, and the M4's VMware Windows got "ta"
+            @"dev.hieuvd.continuo"]];
     });
     return [apps containsObject:bundleId];
 }
