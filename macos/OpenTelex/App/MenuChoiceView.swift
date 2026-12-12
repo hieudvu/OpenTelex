@@ -7,7 +7,7 @@
 import AppKit
 
 final class MenuChoiceView: NSView {
-    var title: String { didSet { needsDisplay = true } }
+    var title: String { didSet { fitWidth(); needsDisplay = true } }
     var isChosen = false { didSet { needsDisplay = true } }
     private let onChoose: () -> Void
 
@@ -17,6 +17,15 @@ final class MenuChoiceView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         autoresizingMask = [.width]
         setAccessibilityRole(.menuItem)
+        fitWidth()
+    }
+
+    /// Wide enough for the title, a gap and the tick: the menu takes its width from its widest
+    /// row, and a long title ("OpenTelex luôn tắt trong Continuo") ran under the tick.
+    private func fitWidth() {
+        let text = title.size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width
+        let width = max(240, ceil(16.5 + text + 20 + 12 + 16.5))
+        if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)) }
     }
 
     @available(*, unavailable)
