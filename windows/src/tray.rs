@@ -19,6 +19,9 @@ const WM_FORGET_LEARNED: u32 = WM_APP + 3;
 const MENU_VIETNAMESE: usize = 1;
 const MENU_QUIT: usize = 2;
 const MENU_SETTINGS: usize = 3;
+const MENU_KEY_LOG_FOLDER: usize = 4;
+#[cfg(feature = "devtools")]
+const MENU_KEY_LOG: usize = 5;
 const SAVE_TIMER: usize = 1;
 
 thread_local! {
@@ -143,6 +146,14 @@ unsafe fn show_menu(window: HWND) {
     let checked = if hook::vietnamese() { MF_CHECKED } else { MF_UNCHECKED };
     AppendMenuW(menu, MF_STRING | checked, MENU_VIETNAMESE, w!("Gõ tiếng Việt"));
     AppendMenuW(menu, MF_STRING, MENU_SETTINGS, w!("Cài đặt…"));
+    #[cfg(feature = "devtools")]
+    {
+        // as in the macOS menu
+        AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+        let logging = if crate::keylog::enabled() { MF_CHECKED } else { MF_UNCHECKED };
+        AppendMenuW(menu, MF_STRING | logging, MENU_KEY_LOG, w!("Ghi log phím (DevTools)"));
+        AppendMenuW(menu, MF_STRING, MENU_KEY_LOG_FOLDER, w!("Mở thư mục log phím"));
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
     AppendMenuW(menu, MF_STRING, MENU_QUIT, w!("Thoát OpenTelex"));
     let mut at = POINT { x: 0, y: 0 };
@@ -154,6 +165,9 @@ unsafe fn show_menu(window: HWND) {
     match chosen as usize {
         MENU_VIETNAMESE => hook::switch_language(),
         MENU_SETTINGS => open_settings(window),
+        #[cfg(feature = "devtools")]
+        MENU_KEY_LOG => crate::keylog::set_enabled(!crate::keylog::enabled()),
+        MENU_KEY_LOG_FOLDER => open_key_log(window),
         MENU_QUIT => PostQuitMessage(0),
         _ => {}
     }
@@ -175,4 +189,16 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
         _ => return DefWindowProcW(window, message, wparam, lparam),
     }
     0
+}
+
+/// Explorer at the key log folder (src/keylog.rs).
+unsafe fn open_key_log(window: HWND) {
+    #[cfg(feature = "devtools")]
+    if let Some(folder) = crate::keylog::folder() {
+        let _ = std::fs::create_dir_all(&folder);
+        let folder: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+        ShellExecuteW(window, w!("open"), folder.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
+    }
+    #[cfg(not(feature = "devtools"))]
+    let _ = window;
 }

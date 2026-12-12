@@ -127,6 +127,7 @@ GitHub Actions:
    - Bản 1 (đã viết): low-level keyboard/mouse hook, `SendInput`, icon khay hệ thống, Alt+Z, tuỳ chọn mặc định như macOS, né ô gợi ý của trình duyệt/Excel, đứng ngoài máy ảo/remote desktop, lưu thói quen ở `%APPDATA%\OpenTelex`.
    - Cửa sổ cài đặt (đã viết): WinUI 3 + Native AOT, tiến trình riêng, chung `%APPDATA%\OpenTelex\settings.ini` với phần gõ. Không dùng Mica (vẽ trắng cả cửa sổ trong máy ảo VMware). Mở khi đăng nhập qua khoá `Run`.
    - Icon app: `windows/OpenTelex.ico`, cắt từ icon macOS (`windows/make-icon.ps1`), gắn vào cả hai exe. Mở `OpenTelex.exe` bằng tay thì hiện cửa sổ cài đặt; lúc đăng nhập (`--background`) thì chỉ nằm ở khay.
+   - Log phím DevTools như macOS (`windows/src/keylog.rs`): bản build không có `-Version` ghi `%APPDATA%\OpenTelex\Logs\keys-<ngày>.log` (+ `keys-latest.log`), giữ 7 ngày, bật/tắt và mở thư mục từ menu ở khay. Bản release không có.
    - Release: job `windows` trong `release.yml` chạy sau job macOS, đính `OpenTelex-<version>-windows-{x64,arm64}.zip` (+ `.sha256`) vào cùng release, số phiên bản lấy từ tag. CI Windows giữ zip 14 ngày để thử.
    - Chưa làm: danh sách đã học, nhớ Việt/Anh theo app và trang web, sửa lại từ đã có trên màn hình (UI Automation), ô mật khẩu, app chạy quyền Administrator, ký code (SmartScreen sẽ cảnh báo) + installer + tự cập nhật.
 

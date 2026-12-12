@@ -1,6 +1,7 @@
 # Build the Windows app into windows\dist\<arch>: OpenTelex.exe and the settings window.
 # Needs Rust, the .NET 10 SDK and Visual Studio Build Tools (C++).
-#   -Version 3.0.1   stamp this version on both exes (default: the one in Cargo.toml)
+#   -Version 3.0.1   a release: this version on both exes, no key log (default: the version in
+#                    Cargo.toml, with the DevTools key log in %APPDATA%\OpenTelex\Logs)
 #   -Zip             also make windows\dist\OpenTelex-<version>-windows-<arch>.zip (+ .sha256)
 param(
     [ValidateSet('arm64', 'x64')][string]$Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }),
@@ -11,7 +12,9 @@ $ErrorActionPreference = 'Stop'
 # every path from this folder: the caller's folder stays as it was (CI runs this twice)
 $root = $PSScriptRoot
 
+$features = @()
 if (-not $Version) {
+    $features = @('--features', 'devtools')
     $Version = (Select-String -Path "$root\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 }
 $target = if ($Arch -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
@@ -19,7 +22,7 @@ $dist = Join-Path $root "dist\$Arch"
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 
 $env:OPENTELEX_VERSION = $Version
-cargo build --release --target $target --manifest-path "$root\Cargo.toml"
+cargo build --release --target $target --manifest-path "$root\Cargo.toml" @features
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # Native AOT looks for the C++ linker with vswhere
@@ -30,7 +33,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item "$root\target\$target\release\OpenTelex.exe" $dist
 Get-ChildItem "$dist\settings" -Filter *.pdb | Remove-Item
 $size = (Get-ChildItem $dist -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
-"Built $dist, version $Version ({0:N0} MB)" -f $size
+"Built $dist, version $Version{1} ({0:N0} MB)" -f $size, $(if ($features) { ', key log on' } else { '' })
 
 if ($Zip) {
     # unzips to one OpenTelex folder: OpenTelex.exe next to settings\

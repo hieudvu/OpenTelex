@@ -1,10 +1,20 @@
 //! OpenTelex for Windows: a tray app around the Rust Telex engine.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+/// A line in the DevTools key log (src/keylog.rs); nothing, not even the arguments, without it.
+macro_rules! klog {
+    ($app:expr, $($arg:tt)*) => {
+        #[cfg(feature = "devtools")]
+        crate::keylog::line($app, format_args!($($arg)*));
+    };
+}
+
 #[cfg(windows)]
 mod hook;
 #[cfg(windows)]
 mod keys;
+#[cfg(all(windows, feature = "devtools"))]
+mod keylog;
 #[cfg(windows)]
 mod settings;
 #[cfg(windows)]

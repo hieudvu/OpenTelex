@@ -94,6 +94,7 @@ pub fn switch_language() {
         let s = s.as_mut()?;
         s.settings.vietnamese = !s.settings.vietnamese;
         s.engine.reset();
+        klog!(&s.exe, "switch      {}", if s.settings.vietnamese { "Vietnamese" } else { "English" });
         if let Some(folder) = settings::folder() {
             let _ = s.writer.send((folder.join("settings.ini"), s.settings.encode()));
         }
@@ -172,6 +173,7 @@ unsafe extern "system" fn mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
             if let Some(s) = s {
                 s.engine.reset();
                 s.chord.spoil(); // Ctrl+Shift+click selects, it does not switch
+                klog!(&s.exe, "click       word reset");
             }
         });
     }
@@ -230,6 +232,7 @@ fn on_key(event: &KBDLLHOOKSTRUCT, down: bool) -> bool {
         STATE.with_borrow_mut(|s| {
             if let Some(s) = s {
                 s.engine.reset();
+                klog!(&s.exe, "packet      text from another tool, word reset");
             }
         });
         return false;
@@ -244,12 +247,15 @@ fn on_key(event: &KBDLLHOOKSTRUCT, down: bool) -> bool {
             s.exe = exe_name(window);
             s.kind = keys::app_kind(&s.exe);
             s.engine.reset();
+            klog!(&s.exe, "focus       new window ({:?}), word reset", s.kind);
         }
         if s.kind == AppKind::Remote {
+            klog!(&s.exe, "key         {engine_key:?}: left alone (remote desktop or VM)");
             return None;
         }
         if other_language(window) {
             s.engine.reset();
+            klog!(&s.exe, "key         {engine_key:?}: left alone (Chinese, Japanese or Korean input)");
             return None;
         }
         s.engine.opts = keys::options(&s.settings, s.kind);
@@ -259,6 +265,7 @@ fn on_key(event: &KBDLLHOOKSTRUCT, down: bool) -> bool {
             command: ctrl || alt || win,
         };
         let out = s.engine.key(engine_key, mods);
+        klog!(&s.exe, "key         {engine_key:?}{}  engine {}", mods_text(mods), answer_text(&out));
         (out.action != Action::Pass).then(|| (out, keys::autocompletes(&s.exe)))
     });
     let Some((out, autocompletes)) = answer else { return false };
@@ -301,6 +308,13 @@ fn apply(out: &Output, autocompletes: bool, event: &KBDLLHOOKSTRUCT, engine_key:
         }
     }
     send(&inputs);
+    klog!(
+        &STATE.with_borrow(|s| s.as_ref().map(|s| s.exe.clone()).unwrap_or_default()),
+        "sent        {}bs={backspaces} \"{}\"{}",
+        if backspaces > out.backspaces { "[autocomplete: U+202F first] " } else { "" },
+        crate::keylog::text(&out.text),
+        if out.action == Action::ReplaceThenKey { " +key" } else { "" }
+    );
 }
 
 /// The character this key types in the front app's layout.
@@ -381,4 +395,25 @@ fn exe_name(window: HWND) -> String {
     }
     let path = String::from_utf16_lossy(&path[..len as usize]);
     path.rsplit('\\').next().unwrap_or("").to_lowercase()
+}
+
+#[cfg(feature = "devtools")]
+fn mods_text(mods: Modifiers) -> String {
+    let mut out = String::new();
+    for (on, name) in [(mods.shift, " +shift"), (mods.caps_lock, " +caps"), (mods.command, " +cmd")] {
+        if on {
+            out.push_str(name);
+        }
+    }
+    out
+}
+
+#[cfg(feature = "devtools")]
+fn answer_text(out: &Output) -> String {
+    let text = crate::keylog::text(&out.text);
+    match out.action {
+        Action::Pass => "pass".to_string(),
+        Action::Replace => format!("bs={} \"{text}\"", out.backspaces),
+        Action::ReplaceThenKey => format!("bs={} \"{text}\" +key", out.backspaces),
+    }
 }
