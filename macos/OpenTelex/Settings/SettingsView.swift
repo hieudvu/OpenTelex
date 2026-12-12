@@ -463,9 +463,9 @@ private struct AppsPane: View {
                 }
                 Button("Thêm ứng dụng…") { model.chooseExcludedApp() }
             } header: {
-                Text("Không bao giờ gõ tiếng Việt")
+                Text("Tắt OpenTelex trong")
             } footer: {
-                Text("Trong các ứng dụng này mọi phím đi qua nguyên vẹn.")
+                Text("Trong các ứng dụng này OpenTelex tắt hẳn: không gõ tiếng Việt, không tự sửa tiếng Anh, phím chuyển Vi/En cũng đi qua nguyên vẹn. Máy ảo và ứng dụng điều khiển máy khác (VMware, Parallels, Continuo…) luôn được tắt sẵn.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

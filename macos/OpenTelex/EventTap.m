@@ -175,7 +175,7 @@ static void SaveAppMemory(void) {
 }
 
 static NSString *_frontHost = nil;   // site in the front browser tab (vRememberPerSite), or nil
-static BOOL _frontExcluded = NO;     // the front app is in "Không bao giờ gõ tiếng Việt"
+static BOOL _frontExcluded = NO;     // the front app is in "Tắt OpenTelex trong" (or a remote app)
 
 /// A mouse button is down: a window, a tab or text may be being dragged. The browser is not asked
 /// about its page then: reading the page is a synchronous call into the browser's main thread.
@@ -1015,6 +1015,20 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
         return NULL;
     }
 
+    // "Tắt OpenTelex trong": every key goes by untouched, English autocorrect and the switch
+    // key too (a ⌃ tap kept back could leave a remote computer thinking ⌃ is held)
+    if (_frontExcluded) {
+        _lastFlag = 0;
+        RequestNewSession();
+        // a launcher opened from here (⌘Space) is not this app: it types as usual
+        if (type == kCGEventKeyDown && !_panelApp &&
+            (CGEventGetFlags(event) & (kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl))) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFocusedPanel(); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 450 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ CheckFocusedPanel(); });
+        }
+        return event;
+    }
+
     _flag = CGEventGetFlags(event);
     _keycode = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
     if (_keycode == kVK_ANSI_KeypadEnter) { // the keypad's Enter is Return, not a shortcut
@@ -1076,9 +1090,6 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
         return event;
 
     _proxy = proxy;
-
-    if (_frontExcluded) // "Không bao giờ gõ tiếng Việt"
-        return event;
 
     // the tab may change: a click, ⌘L / ⌘T / ⌘W / ⌘[ / ⌘], ⌃Tab, Return in the address bar
     if (type == kCGEventLeftMouseDown ||
