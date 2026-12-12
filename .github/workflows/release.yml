@@ -1,5 +1,6 @@
 # Release: push a tag vX.Y.Z (or vX.Y.Z-beta.N) and this builds, signs, notarizes,
 # writes the Sparkle appcast and publishes a GitHub release with the DMG + appcast.xml.
+# Then the windows job adds the Windows zips (x64, ARM64; not code signed yet) to it.
 # The app checks https://github.com/hieudvu/OpenTelex/releases/latest/download/appcast.xml.
 #
 # Secrets:
@@ -34,6 +35,8 @@ jobs:
   release:
     runs-on: macos-15
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - name: Resolve version
         id: v
@@ -125,3 +128,56 @@ jobs:
             "build/dist/OpenTelex-$V.dmg" "build/dist/OpenTelex-$V.dmg.sha256" \
             "build/dist/OpenTelex-$V.dSYM.zip" build/dist/appcast.xml \
             --title "OpenTelex $V" "${EXTRA[@]}"
+
+  # After the macOS job, so the release exists: either made above or cut locally
+  # with scripts/release.sh (the macOS job then skips, this one still runs).
+  windows:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: v${{ needs.release.outputs.version }}
+
+      - name: Rust targets
+        run: rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+
+      - name: Tests
+        working-directory: windows
+        run: cargo test --release --target x86_64-pc-windows-msvc
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and zip x64 and ARM64
+        env:
+          V: ${{ needs.release.outputs.version }}
+        run: |
+          ./windows/build.ps1 -Arch x64 -Version $env:V -Zip
+          ./windows/build.ps1 -Arch arm64 -Version $env:V -Zip
+
+      - name: Check the zips
+        env:
+          V: ${{ needs.release.outputs.version }}
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            $zip = "windows/dist/OpenTelex-$env:V-windows-$arch.zip"
+            $out = "$env:RUNNER_TEMP/check-$arch"
+            Expand-Archive $zip $out
+            foreach ($file in 'OpenTelex/OpenTelex.exe', 'OpenTelex/settings/OpenTelex.Settings.exe', 'OpenTelex/settings/OpenTelex.ico', 'OpenTelex/settings/OpenTelex.Settings.pri') {
+              if (-not (Test-Path "$out/$file")) { throw "$zip has no $file" }
+            }
+            $stamped = (Get-Item "$out/OpenTelex/OpenTelex.exe").VersionInfo.ProductVersion
+            if ($stamped -ne $env:V) { throw "OpenTelex.exe says $stamped, not $env:V" }
+          }
+
+      - name: Add to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ needs.release.outputs.version }}
+        run: |
+          gh release upload "v$env:V" --clobber `
+            "windows/dist/OpenTelex-$env:V-windows-x64.zip" "windows/dist/OpenTelex-$env:V-windows-x64.zip.sha256" `
+            "windows/dist/OpenTelex-$env:V-windows-arm64.zip" "windows/dist/OpenTelex-$env:V-windows-arm64.zip.sha256"

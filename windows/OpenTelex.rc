@@ -1,0 +1,28 @@
+// Resources of OpenTelex.exe: the app icon (made by make-icon.ps1) and the name and
+// version Windows shows. build.rs fills in the @...@ values.
+#pragma code_page(65001)
+1 ICON "@ICON@"
+
+1 VERSIONINFO
+FILEVERSION @NUMBERS@
+PRODUCTVERSION @NUMBERS@
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "OpenTelex"
+            VALUE "ProductName", "OpenTelex"
+            VALUE "FileVersion", "@VERSION@"
+            VALUE "ProductVersion", "@VERSION@"
+            VALUE "OriginalFilename", "OpenTelex.exe"
+            VALUE "LegalCopyright", "GPL-3.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -12,3 +12,9 @@ build/
 
 # Rust
 engine/target/
+
+# Windows app
+windows/target/
+windows/settings/bin/
+windows/settings/obj/
+windows/dist/

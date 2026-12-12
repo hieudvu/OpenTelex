@@ -18,7 +18,7 @@ Kế hoạch tiếp theo nằm ở [docs/PLAN.md](docs/PLAN.md): ghi nhớ Việ
 |---|---|
 | `engine/` | Engine viết bằng Rust (crate `opentelex-engine`, `staticlib` + C ABI ở `engine/include/opentelex_engine.h`): Telex, mã phím mac, nhớ Việt/Anh theo app và trang web. Event tap `macos/OpenTelex/EventTap.m` gọi thẳng vào đây; phần còn lại của app là Swift (`macos/OpenTelex/App`, `macos/OpenTelex/Settings`). `engine/tests/legacy/` + `engine/tests/oracle.cpp` là engine C++ cũ của OpenKey, chỉ dùng làm mốc so sánh trong differential test |
 | `macos/` | App macOS. `project.yml` (XcodeGen) sinh ra `OpenTelex.xcodeproj` (không commit) |
-| `windows/` | Trống (`.gitkeep`). Không hỗ trợ Windows; mã gốc nằm ở repo OpenKey và trong lịch sử git |
+| `windows/` | App Windows (đang làm, chưa ký code): Rust, keyboard hook + `SendInput`, icon ở khay hệ thống, cửa sổ cài đặt WinUI 3 (`windows/settings`, Native AOT), Alt+Z đổi Việt/Anh. Build: `powershell -File windows/build.ps1 [-Arch x64] [-Version 3.0.1] [-Zip]` → `windows/dist/<arch>/` (cần Rust, .NET 10 SDK, Visual Studio Build Tools). Tag `v*` thì release kèm zip x64 + ARM64 |
 | `assets/app-icon/` | Icon "Mũ nổi": `.icon` Liquid Glass, `.icns` cho macOS 15, icon Vi/En. `build/` được commit |
 | `scripts/` | Build, ký, notarize, appcast, release |
 | `docs/` | Kế hoạch, thiết kế |

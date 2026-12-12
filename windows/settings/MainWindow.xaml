@@ -1,0 +1,217 @@
+<Window
+    x:Class="OpenTelex.Settings.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- solid, not Mica: Mica painted the whole window white in a virtual machine -->
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TitleBar x:Name="AppTitleBar" Title="Cài đặt OpenTelex">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///OpenTelex.ico" />
+            </TitleBar.IconSource>
+        </TitleBar>
+
+        <NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsPaneToggleButtonVisible="False"
+            IsSettingsVisible="False"
+            OpenPaneLength="220"
+            PaneDisplayMode="Left"
+            SelectionChanged="OnPaneChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Chung" Tag="general">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Kiểu gõ" Tag="typing">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Tự sửa lỗi" Tag="autocorrect">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FB;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Giới thiệu" Tag="about">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <ScrollViewer x:Name="Scroller">
+                <StackPanel MaxWidth="760" Padding="32,8,32,32" Spacing="4">
+                    <TextBlock x:Name="PageTitle" Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}" />
+
+                    <InfoBar x:Name="Stopped" IsClosable="False" IsOpen="False" Severity="Warning"
+                             Title="OpenTelex chưa chạy" Message="Cài đặt vẫn được lưu, nhưng chưa có gì gõ tiếng Việt.">
+                        <InfoBar.ActionButton>
+                            <Button x:Name="StartButton" Click="OnStart" Content="Mở OpenTelex" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+                    <InfoBar x:Name="SaveFailed" IsOpen="False" Severity="Error"
+                             Title="Không lưu được cài đặt" />
+
+                    <!-- Chung -->
+                    <StackPanel x:Name="General" Spacing="4">
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Gõ tiếng Việt" />
+                                <ToggleSwitch x:Name="Vietnamese" AutomationProperties.Name="Gõ tiếng Việt" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Phím chuyển Việt/Anh" />
+                                <ComboBox x:Name="SwitchKey" Grid.Column="1" MinWidth="160" AutomationProperties.Name="Phím chuyển Việt/Anh" SelectionChanged="OnSelected">
+                                    <ComboBoxItem Content="Alt + Z" />
+                                    <ComboBoxItem Content="Ctrl + Shift" />
+                                    <ComboBoxItem Content="Không dùng" />
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Header}" Text="Khởi động" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Mở khi đăng nhập" />
+                                <ToggleSwitch x:Name="Startup" AutomationProperties.Name="Mở khi đăng nhập" Style="{StaticResource Switch}" Toggled="OnStartupToggled" />
+                            </Grid>
+                        </Border>
+
+                        <Button Margin="0,20,0,0" HorizontalAlignment="Right" Click="OnReset" Content="Khôi phục cài đặt mặc định…" />
+                    </StackPanel>
+
+                    <!-- Kiểu gõ -->
+                    <StackPanel x:Name="Typing" Spacing="4" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Kiểu gõ" />
+                                    <TextBlock x:Name="MethodDetail" Style="{StaticResource Detail}" />
+                                </StackPanel>
+                                <ComboBox x:Name="Method" Grid.Column="1" MinWidth="180" AutomationProperties.Name="Kiểu gõ" SelectionChanged="OnSelected">
+                                    <ComboBoxItem Content="Simple Telex" />
+                                    <ComboBoxItem Content="Telex" />
+                                    <ComboBoxItem Content="Simple Telex 2" />
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Vị trí dấu" />
+                                <ComboBox x:Name="Tone" Grid.Column="1" MinWidth="180" AutomationProperties.Name="Vị trí dấu" SelectionChanged="OnSelected">
+                                    <ComboBoxItem Content="hòa, thúy (cũ)" />
+                                    <ComboBoxItem Content="hoà, thuý (mới)" />
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Header}" Text="Chính tả" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Chỉ bỏ dấu cho âm tiết tiếng Việt hợp lệ" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="“text” không thành “tẽt”, “class” không thành “clá”." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="SpellCheck" AutomationProperties.Name="Chỉ bỏ dấu cho âm tiết hợp lệ" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Trả lại phím đã gõ khi từ không hợp lệ" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="Gõ xong một từ không phải tiếng Việt thì hiện đúng các phím đã gõ." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="RestoreInvalid" AutomationProperties.Name="Trả lại phím đã gõ" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Cho phép phụ âm z, f, w, j" />
+                                <ToggleSwitch x:Name="AllowZfwj" AutomationProperties.Name="Cho phép phụ âm z, f, w, j" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource Title}" Text="Viết hoa chữ cái đầu câu" />
+                                <ToggleSwitch x:Name="UpperFirst" AutomationProperties.Name="Viết hoa chữ cái đầu câu" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource Header}" Text="Gõ thử" />
+                        <TextBox AcceptsReturn="True" AutomationProperties.Name="Gõ thử" IsSpellCheckEnabled="False"
+                                 IsTextPredictionEnabled="False" MinHeight="88" PlaceholderText="Gõ thử ở đây" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Tự sửa lỗi -->
+                    <StackPanel x:Name="Autocorrect" Spacing="4" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Tự sửa lỗi gõ" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="Khi bấm cách, sửa từ gõ trượt một phím: “nguwowf” → “người”, “chuqa” → “chưa”." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="Correct" AutomationProperties.Name="Tự sửa lỗi gõ" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Sửa lỗi phát âm vùng miền" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="Theo từ đứng cạnh: “nàm việc” → “làm việc”, “xinh viên” → “sinh viên”." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="Regional" AutomationProperties.Name="Sửa lỗi phát âm vùng miền" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Giữ nguyên từ tiếng Anh" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="“deploy”, “review”, “test” giữa câu tiếng Việt không bị bỏ dấu. “Did you”, “my car” nhận ra theo từ đứng cạnh." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="KeepEnglish" AutomationProperties.Name="Giữ nguyên từ tiếng Anh" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <TextBlock Margin="1,4,0,0" Style="{StaticResource Detail}" Text="Bấm Backspace hai lần ngay sau một từ vừa được sửa để trả lại đúng như đã gõ." />
+
+                        <TextBlock Style="{StaticResource Header}" Text="Học từ cách bạn gõ" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource Title}" Text="Học từ cách bạn gõ" />
+                                    <TextBlock Style="{StaticResource Detail}" Text="Một lỗi bạn sửa lại vài lần sẽ được tự sửa. Chỉ lưu trên máy này, từng từ một, không lưu câu bạn gõ." />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="Learn" AutomationProperties.Name="Học từ cách bạn gõ" Style="{StaticResource Switch}" Toggled="OnChanged" />
+                            </Grid>
+                        </Border>
+                        <Button Margin="0,8,0,0" HorizontalAlignment="Right" Click="OnForget" Content="Quên mọi thứ đã học…" />
+                    </StackPanel>
+
+                    <!-- Giới thiệu -->
+                    <StackPanel x:Name="About" Spacing="8" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="OpenTelex" />
+                        <TextBlock Style="{StaticResource Title}" Text="Bộ gõ tiếng Việt kiểu Telex, chỉ Unicode, gọn nhẹ." />
+                        <TextBlock x:Name="Version" Style="{StaticResource Detail}" />
+                        <TextBlock Style="{StaticResource Detail}" Text="Giấy phép GPL-3.0. Fork của OpenKey (Tuyến Mai)." />
+                        <HyperlinkButton Padding="0" Content="Mã nguồn trên GitHub" NavigateUri="https://github.com/hieudvu/OpenTelex" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </NavigationView>
+    </Grid>
+</Window>
