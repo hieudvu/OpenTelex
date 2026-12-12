@@ -15,6 +15,7 @@
 #import "BrowserSite.h"
 #import "CaretText.h"
 #import "KeyLog.h"
+#import <mach/mach_time.h>
 
 #define FRONT_APP [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier
 #define OTHER_CONTROL_KEY ((_flag & kCGEventFlagMaskCommand) || (_flag & kCGEventFlagMaskControl) || \
@@ -961,6 +962,26 @@ static CGEventRef ResumeWordAtCaret(CGEventRef event, bool shift, bool capsLock,
 
 #pragma mark - Event tap callback
 
+#ifdef OPENTELEX_DEVTOOLS
+/// How long a key took to reach this tap, in ms (-1 if the event has no time). The key log shows
+/// it when it is large: keys held up before OpenTelex saw them (a busy system, WindowServer, or
+/// this app's main thread) are not OpenTelex being slow at a key.
+static long KeyLateMs(CGEventRef event) {
+    uint64_t ts = CGEventGetTimestamp(event);
+    if (!ts) return -1;
+    // the time is in nanoseconds or, on Apple silicon, in mach ticks: take the nearer clock
+    uint64_t ticks = mach_absolute_time(), ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t dTicks = ticks > ts ? ticks - ts : ts - ticks, dNs = ns > ts ? ns - ts : ts - ns;
+    if (dTicks < dNs) {
+        if (ts > ticks) return 0;
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        return (long)(dTicks * tb.numer / tb.denom / 1000000);
+    }
+    return ts > ns ? 0 : (long)(dNs / 1000000);
+}
+#endif
+
 static void (^_recordKeys)(NSEvent *) = nil;
 
 void OTRecordKeys(void (^onKeyDown)(NSEvent *)) {
@@ -972,6 +993,8 @@ void OTRecordKeys(void (^onKeyDown)(NSEvent *)) {
 static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
     // macOS turns a slow tap off; turn it back on
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        KLOG(@"tap         turned off by macOS (%@): on again, new word",
+             type == kCGEventTapDisabledByTimeout ? @"too slow" : @"user input");
         if (_tap) CGEventTapEnable(_tap, true);
         RequestNewSession(); // keys went by unseen: the word on screen is not the engine's
         return event;
@@ -1100,7 +1123,9 @@ static CGEventRef TapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
     bool shift = (_flag & kCGEventFlagMaskShift) != 0;
     bool capsLock = !shift && (_flag & kCGEventFlagMaskAlphaShift) != 0; // Shift+Caps Lock is still upper case on a Mac
 #ifdef OPENTELEX_DEVTOOLS
-    KLOG(@"key %-8@%@", KeyText(event), _caretMoved && !IsNavigationKey(_keycode) ? @"  (caret moved)" : @"");
+    long late = KeyLateMs(event);
+    KLOG(@"key %-8@%@%@", KeyText(event), _caretMoved && !IsNavigationKey(_keycode) ? @"  (caret moved)" : @"",
+         late >= 50 ? [NSString stringWithFormat:@"  (reached OpenTelex %ld ms late)", late] : @"");
 #endif
     if (_caretMoved && !IsNavigationKey(_keycode)) {
         _caretMoved = false;
