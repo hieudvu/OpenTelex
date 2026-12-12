@@ -17,6 +17,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let siteRemember = NSMenuItem()
     private lazy var siteView = MenuChoiceView(title: "") { [weak self] in self?.rememberSite() }
     private var observer: NSObjectProtocol?
+    private let appOff = NSMenuItem()
+    private var appOffId: String?
+    private lazy var appOffView = MenuChoiceView(title: "") { [weak self] in self?.toggleAppOff() }
     #if OPENTELEX_DEVTOOLS
     private lazy var keyLogView = MenuChoiceView(title: "Ghi log phím (DevTools)") { KeyLogSetEnabled(!KeyLogEnabled()) }
     #endif
@@ -36,6 +39,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         siteRemember.view = siteView
         menu.addItem(siteRemember)
         menu.addItem(siteSeparator)
+
+        // the app in front: OpenTelex off there altogether (Cài đặt › "Tắt OpenTelex trong")
+        appOff.view = appOffView
+        menu.addItem(appOff)
+        menu.addItem(.separator())
 
         // the Telex kind is set once and left alone: tucked in a submenu, tick on the right
         let types = NSMenu()
@@ -130,6 +138,37 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         #endif
         CheckFrontSite() // the status menu does not take focus: the browser is still in front
         updateSite()
+        updateAppOff()
+    }
+
+    /// "Tắt OpenTelex trong <app in front>", ticked when it is in the list.
+    private func updateAppOff() {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard let front, let id = front.bundleIdentifier, id != Bundle.main.bundleIdentifier else {
+            appOffId = nil
+            appOff.isHidden = true
+            return
+        }
+        appOffId = id
+        appOff.isHidden = false
+        let name = front.localizedName ?? id
+        if OTIsRemoteApp(id) { // always off: the keys go to another computer
+            appOffView.title = "OpenTelex luôn tắt trong \(name)"
+            appOffView.isChosen = true
+        } else {
+            appOffView.title = "Tắt OpenTelex trong \(name)"
+            appOffView.isChosen = (UserDefaults.standard.stringArray(forKey: "ExcludedApps") ?? []).contains(id)
+        }
+    }
+
+    private func toggleAppOff() {
+        guard let id = appOffId, !OTIsRemoteApp(id) else { return }
+        var list = UserDefaults.standard.stringArray(forKey: "ExcludedApps") ?? []
+        if list.contains(id) { list.removeAll { $0 == id } } else { list.append(id) }
+        UserDefaults.standard.set(list, forKey: "ExcludedApps")
+        RefreshFrontApp()
+        Settings.changed()
+        updateAppOff()
     }
 
     /// The site rows; also while the menu is open, as the switch above changes the language.
@@ -149,6 +188,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         DispatchQueue.main.async {
             self.typeViews.values.forEach { $0.needsDisplay = true }
             self.siteView.needsDisplay = true
+            self.appOffView.needsDisplay = true
             #if OPENTELEX_DEVTOOLS
             self.keyLogView.needsDisplay = true
             #endif

@@ -362,6 +362,8 @@ BOOL FrontAppExcluded(void) { return _frontExcluded; }
 
 void RefreshFrontApp(void) { QueryFrontMostApp(); }
 
+bool OTIsRemoteApp(NSString *bundleId) { return IsRemoteApp(bundleId); }
+
 #pragma mark - Learned habits (engine/src/learn.rs)
 
 // Saved in UserDefaults "Learned": single words and the keys typed for them, on this Mac only.

@@ -37,6 +37,8 @@ void OnSpellCheckingChanged(void);
 /// The front app changed, or its browser tab may have.
 void OnActiveAppChanged(void);
 void RefreshFrontApp(void);
+/// A virtual machine or remote desktop app: OpenTelex is always off there.
+bool OTIsRemoteApp(NSString *bundleId);
 void CheckFrontSite(void);
 
 /// The site in the front browser tab, if any, and what is remembered for it (-1: nothing).
